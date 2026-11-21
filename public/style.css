@@ -375,25 +375,30 @@ body.view-single .cell .idx { font-size: 11px; top: 6px; left: 6px; }
 .empty .e2 { font-size: 12px; line-height: 1.8; }
 .empty .btn { margin-top: 18px; width: auto; display: inline-block; }
 
-/* ---------------- 多列（2–6 列）：每列独立流动，图片首尾相接 ---------------- */
+/* ---------------- 多列（2–6 列）：每列独立流动，图片首尾相接 ----------------
+   顺序是「左右横排」：第 1 张进第 1 列、第 2 张进第 2 列、第 3 张回到第 1 列……
+   所以这里不用 CSS 多列（它先把一列填满再换下一列，读起来是左 1·2·3 / 右 4·5·6），
+   改成 JS 建 N 个 flex 列、按序轮询塞进去 —— 见 render() 里的 two 分支。 */
 body.view-two .gallery {
-  column-count: var(--two-cols, 2);
-  column-gap: var(--gap);
-  /* 必须是 balance。容器高度不受限时 column-fill:auto 会把全部内容塞进第一列，
-     于是 6 列退化成左边一根竖条 —— 「多列模式完全失效」就是它。 */
-  column-fill: balance;
-  padding: var(--gap);
   display: block;
+  column-count: auto;
+  column-fill: auto;
+  padding: var(--gap);
 }
-body.view-two .cell {
-  break-inside: avoid;
-  page-break-inside: avoid;
-  margin: 0 0 var(--gap);
+body.view-two .cols {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gap);
 }
-body.view-two .group-head {
-  column-span: all;
-  margin-bottom: var(--gap);
+body.view-two .col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
 }
+body.view-two .cell { margin: 0; }
+body.view-two .group-head { margin-bottom: var(--gap); }
 body.view-two .ph { overflow: hidden; }
 
 /* ---------------- 单列：像 r18cg.top 那样无缝连排 ---------------- */

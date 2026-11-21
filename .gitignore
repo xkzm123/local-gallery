@@ -2,14 +2,6 @@
 config.json
 config.json.tmp
 
-# 中转站：上传落地的文件 + 路径登记表
-.drops/
-.drops.json
-
-# 访客门户：文案与访问日志
-guest.json
-.guest-log.json
-
 # 依赖 / 构建产物（本项目零依赖，留着以防万一）
 node_modules/
 dist/
@@ -21,5 +13,3 @@ dist/
 Thumbs.db
 desktop.ini
 
-# 「发送到」脚本（安装时生成）
-tools/

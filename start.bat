@@ -1,22 +1,46 @@
 @echo off
 chcp 65001 >nul
+setlocal EnableExtensions
 title Local Gallery
 cd /d "%~dp0"
-
-where node >nul 2>nul
-if errorlevel 1 goto nonode
 
 set "PORT=8710"
 set "LIB=%~1"
 
-rem 拖文件夹到 bat 上时 %~1 带尾反斜杠，拼成 --root="D:\pics\" 后引号会被当转义符，
-rem Node 收到的路径末尾多一个引号，目录就被静默忽略了。这里先归一成绝对路径。
-if not "%LIB%"=="" call :abs "%LIB%"
-
 echo.
-echo   [1/2] Freeing port %PORT% ...
-call :killport %PORT%
-echo   [2/2] Starting server ...
+echo   ==============================================
+echo      Local Gallery  .  local photo browser
+echo   ==============================================
+echo.
+
+where node >nul 2>nul
+if errorlevel 1 goto nonode
+for /f "delims=" %%v in ('node -v') do set "NODEVER=%%v"
+echo   [1/3] Node.js %NODEVER%  OK
+echo         project : %CD%
+
+if "%LIB%"=="" goto nolib
+call :abs "%LIB%"
+if errorlevel 1 exit /b 1
+echo   [2/3] library : %LIB%   ^(from argument^)
+goto ports
+
+:nolib
+if exist "config.json" (
+  echo   [2/3] library : from config.json  ^(change it in the web UI^)
+) else (
+  echo   [2/3] library : not set yet - pick a folder in the web page
+)
+echo         tip     : drag a folder onto this .bat to use it this time only
+
+:ports
+echo   [3/3] free port %PORT% ...
+call :killport "%PORT%"
+echo         port %PORT% ready
+echo.
+echo   Browser opens  http://localhost:%PORT%
+echo   Phone / tablet: open the LAN line printed below  ^(same WiFi^)
+echo   Close this window to stop.  Only need the port back? Run stop.bat
 echo.
 
 if "%LIB%"=="" (
@@ -24,30 +48,51 @@ if "%LIB%"=="" (
 ) else (
   node server.js --port=%PORT% --root="%LIB%"
 )
+set "RC=%ERRORLEVEL%"
 
 echo.
-echo   Server stopped.
-pause >nul
-exit /b 0
+if not "%RC%"=="0" (
+  echo   [x] server exited with code %RC%
+  echo       port busy    : node server.js --port=8711
+  echo       bad library  : check "root" in config.json, or pick a folder in the web page
+  echo       node missing : install the LTS build from https://nodejs.org
+) else (
+  echo   server stopped.
+)
+echo.
+pause
+exit /b %RC%
 
 :killport
 for /f "tokens=5" %%p in ('netstat -ano -p tcp ^| findstr /r /c:":%~1 " ^| findstr /i "LISTENING"') do (
-  echo         - killing pid %%p
+  echo         - stop pid %%p
   taskkill /F /PID %%p /T >nul 2>nul
+  if errorlevel 1 echo         cannot stop pid %%p - close its window or run as administrator
 )
 exit /b 0
 
 :abs
-rem pushd 会把路径规范化成不带尾反斜杠的绝对路径（UNC 也吃）
-pushd "%~1" 2>nul || exit /b 0
+rem pushd is a built-in: it accepts a trailing backslash; %CD% gives a clean path
+pushd "%~1" 2>nul || goto badlib
 set "LIB=%CD%"
 popd
 exit /b 0
 
+:badlib
+echo.
+echo   [x] cannot open this folder: %~1
+echo       1. check the path exists and the drive letter is right
+echo       2. or drop the argument and pick the folder in the web page
+echo.
+pause
+exit /b 1
+
 :nonode
 echo.
-echo   [x] Node.js not found in PATH.
-echo       Install LTS from https://nodejs.org and run this again.
+echo   [x] Node.js not found in PATH
+echo       1. open https://nodejs.org and install the LTS build
+echo       2. finish the installer, then double-click this file again
+echo       3. check it with: node -v
 echo.
 pause
 exit /b 1
