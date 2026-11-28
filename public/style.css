@@ -629,6 +629,23 @@ body {
 .tree .node.child {
   padding-left: calc(12px + 14px * var(--depth, 1));
 }
+
+/* 书库置顶入口（小说 / PDF） */
+.tree .node-book .tw {
+  font-size: 13px;
+}
+
+.tree .node-book .nm {
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.tree .node-book-last {
+  margin-bottom: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
 .tree .tw {
   width: 16px;
   height: 16px;

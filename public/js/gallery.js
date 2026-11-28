@@ -62,6 +62,18 @@ async function openDir(p, opts) {
   if (!S.cfgLoaded) { renderEmpty('cfg-error', S.cfgError); return; }
   if (!S.rootPath) { renderEmpty(S.rootMissing ? 'root-missing' : 'no-root'); return; }
 
+  // 书库是虚拟路径（::books / ::pdfs），不进 /api/list
+  if (p === '::books' || p === '::pdfs') {
+    S.dirs = [];
+    S.items = [];
+    S.list = [];
+    renderTree();
+    const show = () => { if (window.renderDocGrid) window.renderDocGrid(p); };
+    if (window.renderDocGrid) show();
+    else if (typeof loadPanelScript === 'function') loadPanelScript('reader').then(show).catch(() => { });
+    return;
+  }
+
   try {
     const qs = '/api/list?p=' + encodeURIComponent(S.path) + (S.ui.recursive ? '&recursive=1' : '');
     const d = await api(qs);

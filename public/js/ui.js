@@ -762,7 +762,7 @@ async function walkEntryAll(entry, folder, out) {
 
 // ------------------------------------------------------------ 事件绑定
 // ------------------------------------------------------------ 侧边面板按需加载
-const PANEL_SCRIPTS = { transfer: '/js/transfer.js', dsh: '/js/dsh.js' };
+const PANEL_SCRIPTS = { transfer: '/js/transfer.js', dsh: '/js/dsh.js', reader: '/js/reader.js' };
 const panelLoading = {};
 
 function loadPanelScript(name) {
@@ -1488,6 +1488,7 @@ async function loadConfig() {
     if (S.ui.sort === 'name') S.ui.sort = 'name_asc';
     S.favorites = c.favorites || { folders: [], items: [] };
     S.history = c.history || {};
+    S.books = c.books || {};
     S.cfgPath = c.configPath || '';
     S.cfgLoaded = true;
     S.cfgError = c.configError || '';

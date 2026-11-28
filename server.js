@@ -53,10 +53,25 @@ const IMG_EXT = new Set(['.webp', '.jpg', '.jpeg', '.png', '.gif', '.avif', '.bm
 const VID_EXT = new Set(['.mp4', '.webm', '.mov', '.mkv', '.m4v']);
 const MEDIA_EXT = new Set([...IMG_EXT, ...VID_EXT]);
 
+/** 文档类型：小说只认 .txt，PDF 只认 .pdf（与媒体白名单完全隔离） */
+const DOC_EXT = new Map([['.txt', 'txt'], ['.pdf', 'pdf']]);
+/** 书库聚合扫描上限（与递归浏览保持一致） */
+const DOC_MAX_FILES = 20000;
+/** /api/docs 结果缓存时长 */
+const DOC_CACHE_TTL = 5000;
+/** 分章上限 */
+const MAX_CHAPTERS = 5000;
+/** 单个 txt 参与分章的最大字节数，超出只按前 32MB 分章 */
+const MAX_CHAPTER_SCAN = 32 * 1024 * 1024;
+const docCache = new Map();
+const metaCache = new Map();
+const META_CACHE_MAX = 200;
+
 const MIME = {
     '.html': 'text/html; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
     '.js': 'text/javascript; charset=utf-8',
+    '.mjs': 'text/javascript; charset=utf-8',
     '.json': 'application/json; charset=utf-8',
     '.svg': 'image/svg+xml',
     '.ico': 'image/x-icon',
@@ -75,10 +90,12 @@ const MIME = {
     '.mov': 'video/quicktime',
     '.mkv': 'video/x-matroska',
     '.m4v': 'video/mp4',
+    '.txt': 'text/plain; charset=utf-8',
+    '.pdf': 'application/pdf',
 };
 
 /** 可压缩的静态资源后缀（图片/字体已经是压缩格式，再压只浪费 CPU） */
-const COMPRESSIBLE_EXT = new Set(['.html', '.css', '.js', '.json', '.svg', '.txt', '.webmanifest']);
+const COMPRESSIBLE_EXT = new Set(['.html', '.css', '.js', '.mjs', '.json', '.svg', '.txt', '.webmanifest']);
 /** 静态资源压缩缓存：abs -> { mtimeMs, size, raw, gzip, br, etag } */
 const staticCache = new Map();
 
@@ -233,7 +250,7 @@ function readConfig() {
         raw = fs.readFileSync(CONFIG_PATH, 'utf8');
     } catch (e) {
         // 文件不存在：第一次运行
-        CONFIG = { root: '', ui: { ...DEFAULT_UI }, favorites: { folders: [], items: [] }, history: {}, staging: [] };
+        CONFIG = { root: '', ui: { ...DEFAULT_UI }, favorites: { folders: [], items: [] }, history: {}, staging: [], books: {} };
         if (ARG_ROOT && isDir(ARG_ROOT)) CONFIG.root = path.resolve(ARG_ROOT);
         return;
     }
@@ -250,9 +267,10 @@ function readConfig() {
         } : { folders: [], items: [] };
         CONFIG.history = j.history && typeof j.history === 'object' ? j.history : {};
         CONFIG.staging = Array.isArray(j.staging) ? j.staging : [];
+        CONFIG.books = j.books && typeof j.books === 'object' && !Array.isArray(j.books) ? j.books : {};
     } catch (e) {
         // 文件在、但读不懂：保留磁盘上的原文，不要把 root 静默清空
-        CONFIG = { root: '', ui: { ...DEFAULT_UI }, favorites: { folders: [], items: [] }, history: {}, staging: [] };
+        CONFIG = { root: '', ui: { ...DEFAULT_UI }, favorites: { folders: [], items: [] }, history: {}, staging: [], books: {} };
         CONFIG_ERROR = 'config.json 解析失败：' + e.message;
         console.error('[gallery] ' + CONFIG_ERROR);
     }
@@ -292,6 +310,7 @@ function readUserData() {
             }
             if (j.history && typeof j.history === 'object' && !Array.isArray(j.history)) CONFIG.history = j.history;
             if (Array.isArray(j.staging)) CONFIG.staging = j.staging;
+            if (j.books && typeof j.books === 'object' && !Array.isArray(j.books)) CONFIG.books = j.books;
         }
         return true;
     } catch (e) {
@@ -309,6 +328,7 @@ function writeUserData() {
         favorites: CONFIG.favorites || { folders: [], items: [] },
         history: CONFIG.history || {},
         staging: CONFIG.staging || [],
+        books: CONFIG.books || {},
     }, null, 2);
     try {
         const tmp = USERDATA_PATH + '.tmp';
@@ -407,6 +427,11 @@ function isVideo(name) {
 
 function isMedia(name) {
     return MEDIA_EXT.has(path.extname(name).toLowerCase());
+}
+
+/** 文档类型判定：返回 'txt' | 'pdf' | null。与 isMedia 互不重叠 */
+function docKind(name) {
+    return DOC_EXT.get(path.extname(String(name == null ? '' : name)).toLowerCase()) || null;
 }
 
 function fail(status, msg) {
@@ -636,8 +661,131 @@ async function countAlbumTree(dirAbs) {
     return { mediaCount, otherFiles, subDirs, totalBytes };
 }
 
+// ------------------------------------------------------------ 文档书库（TXT / PDF）
+
+/** 递归聚合 root 下所有 txt / pdf；kind = 'all' | 'txt' | 'pdf' */
+async function scanDocs(kind) {
+    const R = root();
+    if (!R) throw fail(409, '还没有设置图库目录');
+    const key = kind + '|' + R;
+    const hit = docCache.get(key);
+    if (hit && Date.now() - hit.at < DOC_CACHE_TTL) return { ...hit.data, cached: true };
+
+    const items = [];
+    let truncated = false;
+
+    async function walk(dirAbs, relDir, depth) {
+        if (truncated || depth > MAX_DEPTH) return;
+        let ents;
+        try { ents = await fsp.readdir(dirAbs, { withFileTypes: true }); } catch (e) { return; }
+        for (const e of ents) {
+            if (truncated) return;
+            if (!e.name || e.name.startsWith('.')) continue;
+            const rel = relDir ? relDir + '/' + e.name : e.name;
+            const abs = path.join(dirAbs, e.name);
+            if (e.isDirectory()) { await walk(abs, rel, depth + 1); continue; }
+            if (!e.isFile()) continue;
+            const k = docKind(e.name);
+            if (!k || (kind !== 'all' && k !== kind)) continue;
+            let st;
+            try { st = await fsp.stat(abs); } catch (err) { continue; }
+            items.push({ n: e.name, p: rel, s: st.size, t: Math.floor(st.mtimeMs), dir: relDir, k });
+            if (items.length >= DOC_MAX_FILES) { truncated = true; return; }
+        }
+    }
+    await walk(R, '', 0);
+
+    items.sort((a, b) => String(a.p).localeCompare(String(b.p), 'zh-CN', { numeric: true }));
+    const data = { kind, total: items.length, truncated, items };
+    docCache.set(key, { at: Date.now(), data });
+    return data;
+}
+
+/** BOM 优先；无 BOM 时严格试解 UTF-8，失败按 GB18030（覆盖 GBK/GB2312） */
+function detectTextEncoding(buf) {
+    if (buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) return { encoding: 'utf-8', bom: true };
+    if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return { encoding: 'utf-16le', bom: true };
+    if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) return { encoding: 'utf-16be', bom: true };
+    // 采样尾部可能正好切在多字节字符中间：逐个回退 0-3 字节再试，
+    // 只要有一种切法能严格解通，就认定是 UTF-8（GBK 文本在任何切法下都会失败）
+    for (let cut = 0; cut <= 3 && cut < buf.length; cut++) {
+        try {
+            new TextDecoder('utf-8', { fatal: true }).decode(buf.subarray(0, buf.length - cut));
+            return { encoding: 'utf-8', bom: false };
+        } catch (e) { /* 继续回退 */ }
+    }
+    return { encoding: 'gb18030', bom: false };
+}
+
+const CHAPTER_RE = /^[\s\u3000]{0,8}(?:第[零一二三四五六七八九十百千万两〇0-9]{1,12}[章节回卷部篇集话幕]|序章|楔子|引子|尾声|后记|番外|Chapter\s+[0-9IVXLC]{1,6}\b|CHAPTER\s+[0-9IVXLC]{1,6}\b)/;
+const NUM_CHAPTER_RE = /^[\s\u3000]{0,4}[0-9]{1,4}[、.．][\s\u3000]*\S/;
+
+/** 按行扫字节，返回 [{t: 标题, o: 起始字节, l: 字节长度}] */
+function splitChapters(buf, encoding) {
+    const dec = new TextDecoder(encoding);
+    const chapters = [];
+    let start = 0;
+    while (start < buf.length && chapters.length < MAX_CHAPTERS) {
+        let end = buf.indexOf(0x0a, start);
+        if (end === -1) end = buf.length;
+        const lineLen = end - start;
+        if (lineLen > 0 && lineLen <= 200) {
+            let line = '';
+            try { line = dec.decode(buf.subarray(start, end)).replace(/\r$/, ''); } catch (e) { line = ''; }
+            if (line && (CHAPTER_RE.test(line) || NUM_CHAPTER_RE.test(line))) {
+                chapters.push({ t: line.trim().slice(0, 80), o: start, l: 0 });
+            }
+        }
+        start = end + 1;
+    }
+    for (let i = 0; i < chapters.length; i++) {
+        const next = chapters[i + 1];
+        chapters[i].l = (next ? next.o : buf.length) - chapters[i].o;
+    }
+    return chapters;
+}
+
+/** txt 元信息：编码 + 分章表（按 path+size+mtime 缓存） */
+async function probeTextMeta(abs, rel, st) {
+    const key = st.size + '-' + Math.floor(st.mtimeMs);
+    const hit = metaCache.get(abs);
+    if (hit && hit.key === key) return { ...hit.data, cached: true };
+
+    const scanLen = Math.min(st.size, MAX_CHAPTER_SCAN);
+    const fh = await fsp.open(abs, 'r');
+    let buf;
+    try {
+        buf = Buffer.alloc(scanLen);
+        if (scanLen > 0) await fh.read(buf, 0, scanLen, 0);
+    } finally {
+        await fh.close();
+    }
+    const det = detectTextEncoding(buf.subarray(0, Math.min(buf.length, 64 * 1024)));
+    const chapters = splitChapters(buf, det.encoding);
+    if (chapters.length && chapters[0].o > 0) chapters.unshift({ t: '开始', o: 0, l: chapters[0].o });
+
+    const data = {
+        p: rel,
+        k: 'txt',
+        size: st.size,
+        mtime: Math.floor(st.mtimeMs),
+        encoding: det.encoding,
+        bom: det.bom,
+        chapters: chapters.length > 1 ? chapters : [],
+        truncated: st.size > MAX_CHAPTER_SCAN || chapters.length >= MAX_CHAPTERS,
+    };
+    metaCache.set(abs, { key, data });
+    if (metaCache.size > META_CACHE_MAX) {
+        const first = metaCache.keys().next().value;
+        if (first !== undefined) metaCache.delete(first);
+    }
+    return data;
+}
+
 function invalidateCachesUnder(absPath) {
     listCache.clear();
+    docCache.clear();
+    metaCache.clear();
     if (!absPath) {
         dimCache.clear();
         return;
@@ -2118,6 +2266,7 @@ const server = http.createServer(async (req, res) => {
                 ui: CONFIG.ui,
                 favorites: CONFIG.favorites || { folders: [], items: [] },
                 history: CONFIG.history || {},
+                books: CONFIG.books || {},
                 defaults: DEFAULT_UI,
                 configPath: CONFIG_PATH,
             });
@@ -2142,6 +2291,16 @@ const server = http.createServer(async (req, res) => {
                     CONFIG.history = pruned;
                 }
             }
+            if (body.books && typeof body.books === 'object' && !Array.isArray(body.books)) {
+                CONFIG.books = Object.assign(CONFIG.books || {}, body.books);
+                const bkeys = Object.keys(CONFIG.books);
+                if (bkeys.length > 200) {
+                    bkeys.sort((a, b) => (CONFIG.books[b]?.t || 0) - (CONFIG.books[a]?.t || 0));
+                    const prunedBooks = {};
+                    for (let i = 0; i < 200; i++) prunedBooks[bkeys[i]] = CONFIG.books[bkeys[i]];
+                    CONFIG.books = prunedBooks;
+                }
+            }
             // 只改收藏/历史，写 userdata.json 就够；历史是高频写，攒一下再落盘
             if (body.favorites) writeUserData();
             else scheduleUserDataWrite(1200);
@@ -2149,6 +2308,7 @@ const server = http.createServer(async (req, res) => {
                 ok: true,
                 favorites: CONFIG.favorites,
                 history: CONFIG.history,
+                books: CONFIG.books,
             });
             return;
         }
@@ -2172,6 +2332,8 @@ const server = http.createServer(async (req, res) => {
                     }
                     listCache.clear();
                     dimCache.clear();
+                    docCache.clear();
+                    metaCache.clear();
                 }
                 if (body.ui && typeof body.ui === 'object') {
                     const next = { ...CONFIG.ui };
@@ -2257,6 +2419,37 @@ const server = http.createServer(async (req, res) => {
             const st = await fsp.stat(abs);
             if (!st.isFile()) throw fail(404, 'not a file');
             sendFile(req, res, abs, st);
+            return;
+        }
+
+        // --- 文档书库（小说 / PDF）---
+        if (p === '/file') {
+            const rel = u.searchParams.get('p') || '';
+            const abs = resolveSafe(rel);
+            if (!docKind(abs)) throw fail(403, 'not a document');
+            const st = await fsp.stat(abs).catch(() => null);
+            if (!st || !st.isFile()) throw fail(404, 'file not found');
+            sendFile(req, res, abs, st);
+            return;
+        }
+
+        if (p === '/api/docs' && req.method === 'GET') {
+            if (!root()) { sendJSON(req, res, 409, { error: '还没有设置图库目录', needRoot: true }); return; }
+            const kind = u.searchParams.get('kind') || 'all';
+            if (kind !== 'all' && kind !== 'txt' && kind !== 'pdf') throw fail(400, 'bad kind');
+            sendJSON(req, res, 200, await scanDocs(kind));
+            return;
+        }
+
+        if (p === '/api/doc/meta' && req.method === 'GET') {
+            const rel = u.searchParams.get('p') || '';
+            const abs = resolveSafe(rel);
+            const k = docKind(abs);
+            if (!k) throw fail(403, 'not a document');
+            const st = await fsp.stat(abs).catch(() => null);
+            if (!st || !st.isFile()) throw fail(404, 'file not found');
+            if (k === 'txt') sendJSON(req, res, 200, await probeTextMeta(abs, rel, st));
+            else sendJSON(req, res, 200, { p: rel, k: 'pdf', size: st.size, mtime: Math.floor(st.mtimeMs), chapters: [] });
             return;
         }
 

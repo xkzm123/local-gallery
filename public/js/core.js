@@ -52,6 +52,8 @@ const S = {
 
   favorites: { folders: [], items: [] },
   history: {},
+  books: {},
+  docQ: '',
 
   path: '',
   dirs: [],
@@ -521,6 +523,13 @@ function renderBreadcrumbs() {
 
   if (!S.path) {
     home.classList.add('current');
+    return;
+  }
+
+  // 书库是虚拟路径，面包屑直接显示中文名
+  if (S.path === '::books' || S.path === '::pdfs') {
+    sc.appendChild(el('span', 'bc-sep bc-sep-last', '/'));
+    sc.appendChild(el('div', 'bc-item current', S.path === '::books' ? '📖 小说' : '📄 PDF'));
     return;
   }
 
@@ -1098,6 +1107,20 @@ async function renderTree(force) {
     S._treeRoot = S.rootPath;
     S._treeFilter = S.folderFilter;
 
+    // 书库入口：永远置顶，不受筛选影响
+    const bookEntries = [
+      { p: '::books', ico: '📖', name: '小说' },
+      { p: '::pdfs', ico: '📄', name: 'PDF' },
+    ];
+    bookEntries.forEach((b, bi) => {
+      const n = el('div', 'node node-book' + (bi === bookEntries.length - 1 ? ' node-book-last' : ''));
+      n.dataset.p = b.p;
+      n.appendChild(el('span', 'tw', b.ico));
+      n.appendChild(el('span', 'nm', b.name));
+      n.addEventListener('click', () => { if (typeof openDir === 'function') openDir(b.p); });
+      tree.appendChild(n);
+    });
+
     let dirs = d.dirs || [];
     if (S.folderFilter) {
       const q = S.folderFilter.toLowerCase();
@@ -1133,7 +1156,7 @@ async function expandTo(path) {
 }
 
 function markActive() {
-  $$('#tree .node').forEach((n) => n.classList.toggle('active', n.__dir && n.__dir.p === S.path));
+  $$('#tree .node').forEach((n) => n.classList.toggle('active', (n.__dir && n.__dir.p === S.path) || n.dataset.p === S.path));
   $$('#favList .fav-item').forEach((n) => n.classList.toggle('active', n.dataset.p === S.path));
 }
 
@@ -1159,7 +1182,15 @@ function renderFavList() {
     });
     item.append(icon, name, removeBtn);
     item.addEventListener('click', () => {
-      if (typeof openDir === 'function') openDir(f);
+      const p = String(f);
+      if (p.indexOf('::doc:') === 0) {
+        const target = p.slice(6);
+        if (typeof loadPanelScript === 'function') {
+          loadPanelScript('reader').then(() => { if (window.openReader) window.openReader(target); }).catch(() => { });
+        }
+      } else if (typeof openDir === 'function') {
+        openDir(p);
+      }
       if (window.innerWidth <= 900) {
         const sb = $('#sidebar');
         const sc = $('#scrim');
@@ -1176,19 +1207,34 @@ function renderHistList() {
   const box = $('#histList');
   if (!box) return;
   box.innerHTML = '';
-  const entries = Object.entries(S.history || {});
+  const albums = Object.entries(S.history || {}).map(([p, h]) => ({
+    p, t: (h && h.t) || 0, kind: 'album', page: (h && h.page) || 1, total: (h && h.total) || 1,
+  }));
+  // 书籍（小说 / PDF）进度混入同一份历史列表
+  const books = Object.entries(S.books || {}).map(([p, b]) => ({
+    p, t: (b && b.t) || 0, kind: (b && b.k) || 'txt', raw: b || {},
+  }));
+  const entries = albums.concat(books);
   if (!entries.length) {
     box.appendChild(el('div', 'hint', '暂无阅读历史'));
     return;
   }
-  entries.sort((a, b) => (b[1].t || 0) - (a[1].t || 0));
-  for (const [p, h] of entries.slice(0, 30)) {
+  entries.sort((a, b) => (b.t || 0) - (a.t || 0));
+  for (const e of entries.slice(0, 30)) {
     const item = el('div', 'hist-item');
-    const name = el('span', 'hist-name', p.split('/').pop() || p || '根目录');
-    const meta = el('span', 'hist-meta', h.page + '/' + h.total);
+    const name = el('span', 'hist-name', e.p.split('/').pop() || e.p || '根目录');
+    let metaText;
+    if (e.kind === 'album') metaText = e.page + '/' + e.total;
+    else if (e.kind === 'pdf') metaText = '📄 ' + (e.raw.page || 1) + '/' + (e.raw.total || '?');
+    else metaText = '📖 第 ' + ((e.raw.c || 0) + 1) + ' 章';
+    const meta = el('span', 'hist-meta', metaText);
     item.append(name, meta);
     item.addEventListener('click', () => {
-      if (typeof openDir === 'function') openDir(p);
+      if (e.kind === 'album') {
+        if (typeof openDir === 'function') openDir(e.p);
+      } else if (typeof loadPanelScript === 'function') {
+        loadPanelScript('reader').then(() => { if (window.openReader) window.openReader(e.p); }).catch(() => { });
+      }
       if (window.innerWidth <= 900) {
         const sb = $('#sidebar');
         const sc = $('#scrim');
@@ -1210,7 +1256,7 @@ function updateHeader() {
   if (searchBtn) searchBtn.hidden = !!S.path;
 
   // 首页（相册墙）/ 本地拖入：这些按钮点了也没有对象，直接收起
-  const noAlbum = !S.path || !!S.local;
+  const noAlbum = !S.path || !!S.local || S.path === '::books' || S.path === '::pdfs';
   for (const sel of ['#btnDeleteAlbum', '#btnRot', '#btnAuto', '#btnSlideshow']) {
     const b = $(sel);
     if (b) b.hidden = noAlbum;
