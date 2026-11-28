@@ -1,6 +1,8 @@
 # 本地配置：含你自己的图库绝对路径，绝不入库
 config.json
 config.json.tmp
+userdata.json
+userdata.json.tmp
 
 # 依赖 / 构建产物（本项目零依赖，留着以防万一）
 node_modules/
@@ -12,4 +14,7 @@ dist/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# 缩略图缓存（见 docs/优化规划书.md §8）
+.cache/
 

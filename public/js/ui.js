@@ -1,48 +1,137 @@
 /* ============================================================
-   本地图库 · 前端 ／ ui —— 交互
-   设置面板、目录选择器、拖入文件夹、事件绑定与启动
-   依赖 core.js 与 gallery.js；最后加载，末尾触发 boot()。
+   本地图库 · 前端 ／ ui —— 用户交互与触控手势
+   包含：设置面板、目录选择器、局域网QR码、快捷键弹窗、
+   移动端底栏手势、缩放平移、灯箱手势 (滑动/双击/捏合)、启动逻辑
    ============================================================ */
 'use strict';
+
 // ------------------------------------------------------------ 设置面板
 function syncSettingsUI() {
   $('#setRoot').textContent = S.rootPath || '（未设置）';
   $('#setCfgPath').textContent = S.cfgPath || 'config.json';
+
   $$('#fitRow .segb').forEach((b) => b.classList.toggle('on', b.dataset.fit === S.ui.fit));
   $$('#viewRow .segb').forEach((b) => b.classList.toggle('on', b.dataset.view === S.ui.view));
   $$('#themeRow .segb').forEach((b) => b.classList.toggle('on', b.dataset.theme === S.ui.theme));
   $$('#indexRow .segb').forEach((b) => b.classList.toggle('on', (b.dataset.index === '1') === !!S.ui.showIndex));
   $$('#playModeRow .segb').forEach((b) => b.classList.toggle('on', b.dataset.play === S.ui.playMode));
+  $$('#autoModeRow .segb').forEach((b) => b.classList.toggle('on', b.dataset.mode === S.ui.autoMode));
+  $$('#sortRow .segb').forEach((b) => b.classList.toggle('on', b.dataset.sort === S.ui.sort));
+
+  // 漫画双页
+  $$('#dualRtlRow .segb').forEach((b) => b.classList.toggle('on', (b.dataset.rtl === '1') === !!S.ui.dualRtl));
+  $$('#dualCoverRow .segb').forEach((b) => b.classList.toggle('on', (b.dataset.cover === '1') === (S.ui.dualCover !== false)));
+
   $('#setCols').value = S.ui.cols;
   $('#vCols').textContent = S.ui.cols + ' 列';
+
   $('#setGap').value = S.ui.gap;
   $('#vGap').textContent = S.ui.gap + ' px';
+
+  $('#setTwoCols').value = S.ui.twoCols || 2;
+  $('#vTwoCols').textContent = (S.ui.twoCols || 2) + ' 列';
+
   $('#setTwoH').value = S.ui.twoH || 100;
   $('#vTwoH').textContent = (S.ui.twoH || 100) + '%';
-  $$('#autoModeRow .segb').forEach((b) => b.classList.toggle('on', b.dataset.mode === S.ui.autoMode));
+
   $('#setSpeed').value = S.ui.autoSpeed;
   $('#vSpeed').textContent = S.ui.autoSpeed + ' px/s';
+
   $('#setStep').value = S.ui.autoStep;
-  $('#vStep').textContent = S.ui.autoStep + ' s';
+  $('#vStep').textContent = S.ui.autoStep + ' 秒';
+
   $('#setSlide').value = S.ui.slideSec;
-  $('#vSlide').textContent = S.ui.slideSec + ' s';
+  $('#vSlide').textContent = S.ui.slideSec + ' 秒';
+
   $('#btnRecursive').classList.toggle('on', !!S.ui.recursive);
   const inDrawer = $('#btnAutoInDrawer');
   if (inDrawer) inDrawer.textContent = S.autoOn ? '停止自动滚动' : '开始自动滚动';
+
+  // 更新排序菜单选中状态
+  $$('#sortMenu .dd-item').forEach((it) => it.classList.toggle('on', it.dataset.sort === S.ui.sort));
+}
+
+// ------------------------------------------------------------ 本机进程资源占用（仅电脑端）
+let statsTimer = 0;
+
+function fmtUptime(sec) {
+  const s = Math.max(0, Math.round(sec));
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d) return d + ' 天 ' + h + ' 小时';
+  if (h) return h + ' 小时 ' + m + ' 分';
+  return m + ' 分 ' + (s % 60) + ' 秒';
+}
+
+async function loadSelfStats() {
+  if (window.innerWidth <= 900) return;      // 只给电脑端
+  const sec = $('#runStatsSec');
+  if (!sec) return;
+  try {
+    const d = await api('/api/self/stats');
+    const set = (id, txt) => { const e = document.getElementById(id); if (e) e.textContent = txt; };
+    set('rsPid', String(d.pid));
+    const pidHint = sec.querySelector('.grp .hint');
+    if (pidHint) pidHint.textContent = '任务管理器 → 详细信息里按 PID ' + d.pid + ' 就是本项目进程（父进程 ' + d.ppid + ' 是 --watch 的监视进程）。';
+    set('rsMem', d.memRssMb + ' MB');
+    set('rsMemSub', '堆 ' + d.memHeapUsedMb + ' / ' + d.memHeapTotalMb + ' MB · 系统可用 ' + d.sysMemFreeGb + ' / ' + d.sysMemTotalGb + ' GB');
+    set('rsCpu', d.cpuPct + '%');
+    set('rsCpuSub', d.cpus + ' 核 · 每 2 秒采样一次');
+    set('rsUp', fmtUptime(d.uptimeSec));
+    set('rsNode', 'Node ' + d.node + ' · ' + d.platform + ' ' + d.arch);
+  } catch (e) { }
+}
+
+function startStatsPoll() {
+  stopStatsPoll();
+  loadSelfStats();
+  statsTimer = setInterval(() => {
+    if (document.hidden) return;
+    if (!isOpen('#settings')) { stopStatsPoll(); return; }
+    loadSelfStats();
+  }, 2000);
+}
+
+function stopStatsPoll() {
+  if (statsTimer) clearInterval(statsTimer);
+  statsTimer = 0;
 }
 
 function openSettings() {
   closeSpeedPop();
+  if (isOpen('#transferDrawer')) {
+    setOpen('#transferDrawer', false);
+    const ts = $('#transferScrim');
+    if (ts) ts.classList.remove('on');
+    const bt = $('#btnTransfer');
+    if (bt) bt.classList.remove('on');
+  }
+  if (isOpen('#dshDrawer')) {
+    if (window.__closeDsh) window.__closeDsh();
+    else {
+      setOpen('#dshDrawer', false);
+      const ds = $('#dshScrim');
+      if (ds) ds.classList.remove('on');
+      const bdsh = $('#btnDshStatus');
+      if (bdsh) bdsh.classList.remove('on');
+    }
+  }
+  const sm = $('#sortMenu');
+  if (sm) sm.hidden = true;
   syncSettingsUI();
-  $('#settings').hidden = false;
+  setOpen('#settings', true);
   $('#drawerScrim').classList.add('on');
-}
-function closeSettings() {
-  $('#settings').hidden = true;
-  $('#drawerScrim').classList.remove('on');
+  startStatsPoll();
 }
 
-// ------------------------------------------------------------ 目录选择器
+function closeSettings() {
+  setOpen('#settings', false);
+  $('#drawerScrim').classList.remove('on');
+  stopStatsPoll();
+}
+
+// ------------------------------------------------------------ 目录 / 文件选择器
 function folderIcon() {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
@@ -53,13 +142,54 @@ function folderIcon() {
   return svg;
 }
 
-async function openPicker(start) {
-  $('#picker').hidden = false;
+function fileIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  const p = document.createElementNS(ns, 'path');
+  p.setAttribute('d', 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z');
+  const p2 = document.createElementNS(ns, 'polyline');
+  p2.setAttribute('points', '14 2 14 8 20 8');
+  svg.append(p, p2);
+  return svg;
+}
+
+function updatePickerSelectionUi() {
+  const sel = $('#pickerSel');
+  if (!sel) return;
+  if (S.pickerMode === 'staging') {
+    const cnt = (S.pickerSelected || []).length;
+    sel.textContent = cnt > 0 ? `已勾选 ${cnt} 项（零拷贝引用）` : (S.pickerCur ? `当前目录：${S.pickerCur}` : '请勾选文件或文件夹');
+    const useBtn = $('#pickerUse');
+    if (useBtn) useBtn.textContent = cnt > 0 ? `加入中转区 (${cnt})` : '加入中转区';
+  } else {
+    sel.textContent = S.pickerCur || '（未选择文件夹）';
+  }
+}
+
+async function openPicker(start, mode = 'root') {
+  S.pickerMode = mode === 'staging' ? 'staging' : 'root';
+  S.pickerSelected = [];
+  const titleEl = $('#pickerTitle');
+  const useBtn = $('#pickerUse');
+  const addDirBtn = $('#pickerAddDir');
+  if (titleEl) {
+    titleEl.textContent = S.pickerMode === 'staging' ? '选择本机文件或文件夹（零拷贝登记）' : '选择图库目录';
+  }
+  if (useBtn) {
+    useBtn.textContent = S.pickerMode === 'staging' ? '加入中转区' : '使用此文件夹';
+  }
+  if (addDirBtn) {
+    addDirBtn.hidden = S.pickerMode !== 'staging';
+  }
+
+  setOpen('#picker', true);
   $('#pickerList').innerHTML = '';
   try {
     const d = await api('/api/drives');
     S.places = d.places || [];
   } catch (e) { }
+
   const q = $('#pickerQuick');
   q.innerHTML = '';
   for (const pl of S.places) {
@@ -73,311 +203,836 @@ async function openPicker(start) {
 
 async function browse(p) {
   let d;
+  const withFiles = S.pickerMode === 'staging' ? '&files=1' : '';
   try {
-    d = await api('/api/browse?p=' + encodeURIComponent(p || ''));
+    d = await api('/api/browse?p=' + encodeURIComponent(p || '') + withFiles);
   } catch (e) {
-    toast('打不开：' + e.message);
+    toast('打不开该路径：' + e.message);
     return;
   }
   S.pickerCur = d.path || '';
   $('#pickerPath').value = d.path || '';
-  $('#pickerSel').textContent = S.pickerCur || '（未选中文件夹）';
+  const addDirBtn = $('#pickerAddDir');
+  if (addDirBtn && S.pickerMode === 'staging') {
+    addDirBtn.disabled = !S.pickerCur || !!d.drives;
+  }
+  updatePickerSelectionUi();
+
   const list = $('#pickerList');
   list.innerHTML = '';
-  if (!d.dirs.length) {
-    list.appendChild(el('div', 'hint', d.drives ? '没有检测到盘符' : '这个文件夹里没有子文件夹（可以直接用它）'));
+
+  const dirs = d.dirs || [];
+  const files = d.files || [];
+  if (!dirs.length && !files.length) {
+    list.appendChild(el('div', 'hint', d.drives ? '未发现磁盘驱动器' : '此文件夹为空'));
   }
-  for (const sub of d.dirs) {
+
+  const togglePick = (pathStr, rowEl, chkEl) => {
+    const idx = S.pickerSelected.indexOf(pathStr);
+    if (idx >= 0) {
+      S.pickerSelected.splice(idx, 1);
+      rowEl.classList.remove('selected');
+      if (chkEl) chkEl.checked = false;
+    } else {
+      S.pickerSelected.push(pathStr);
+      rowEl.classList.add('selected');
+      if (chkEl) chkEl.checked = true;
+    }
+    updatePickerSelectionUi();
+  };
+
+  for (const sub of dirs) {
     const row = el('div', 'picker-row');
+    if (S.pickerMode === 'staging' && !d.drives) {
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.checked = S.pickerSelected.includes(sub.p);
+      if (chk.checked) row.classList.add('selected');
+      chk.addEventListener('click', (ev) => ev.stopPropagation());
+      chk.addEventListener('change', () => {
+        const has = S.pickerSelected.includes(sub.p);
+        if (chk.checked && !has) S.pickerSelected.push(sub.p);
+        else if (!chk.checked && has) S.pickerSelected = S.pickerSelected.filter((x) => x !== sub.p);
+        row.classList.toggle('selected', chk.checked);
+        updatePickerSelectionUi();
+      });
+      row.appendChild(chk);
+    }
     row.appendChild(folderIcon());
     row.appendChild(el('span', 'prn', sub.n));
     row.addEventListener('click', () => browse(sub.p));
     list.appendChild(row);
   }
+
+  if (S.pickerMode === 'staging') {
+    for (const f of files) {
+      const row = el('div', 'picker-row file');
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.checked = S.pickerSelected.includes(f.p);
+      if (chk.checked) row.classList.add('selected');
+      chk.addEventListener('click', (ev) => ev.stopPropagation());
+      chk.addEventListener('change', () => togglePick(f.p, row, chk));
+      row.appendChild(chk);
+      row.appendChild(fileIcon());
+      row.appendChild(el('span', 'prn', f.n));
+      row.appendChild(el('span', 'pr-meta', '零拷贝'));
+      row.addEventListener('click', () => togglePick(f.p, row, chk));
+      list.appendChild(row);
+    }
+  }
+
   const up = $('#pickerUp');
   up.disabled = !d.parent;
   up.__parent = d.parent || '';
 }
 
 async function usePickedFolder() {
-  // 优先用当前浏览到的目录，其次用输入框里手打的路径
   const typed = ($('#pickerPath').value || '').trim();
-  // 手打/粘贴的路径优先：输入框里有内容就用它，别静默换成上次浏览到的目录
+  if (S.pickerMode === 'staging') {
+    let targets = (S.pickerSelected || []).slice();
+    if (!targets.length && typed && typed !== S.pickerCur) {
+      targets = [typed];
+    }
+    if (!targets.length) {
+      toast('请勾选要添加的文件/文件夹，或点击「登记当前文件夹」');
+      return;
+    }
+    const res = await addToStaging(targets);
+    if (res && res.added && res.added.length) {
+      setOpen('#picker', false);
+    }
+    return;
+  }
+
   const target = typed || S.pickerCur;
-  if (!target) { toast('先进入一个文件夹，或粘贴完整路径'); return; }
+  if (!target) { toast('请先选择一个文件夹或粘贴有效路径'); return; }
+
   try {
     setSaveState('', '保存中…');
     await saveConfig({ root: target });
-    // 回读校验：确认服务端真的记住了，而不是只在前端改了变量
     const chk = await api('/api/config');
-    if (!chk.root) {
-      throw new Error(chk.rootMissing
-        ? '服务端记住了 ' + chk.configuredRoot + '，但这个目录访问不到'
-        : '服务端没有记住这个目录');
-    }
+    if (!chk.root) throw new Error(chk.rootMissing ? '目标目录不可访问' : '服务端未能保存目录');
+
     S.rootPath = chk.root;
     S.configuredRoot = chk.configuredRoot || chk.root;
     S.rootMissing = false;
-    $('#picker').hidden = true;
+    setOpen('#picker', false);
     $('#setRoot').textContent = S.rootPath;
-    setSaveState('ok', '已保存图库目录');
-    toast('图库目录已设置');
+    setSaveState('ok', '图库目录已更新');
+    toast('图库目录设置成功');
     S.path = '';
     syncURL('', true);
-    if (!$('#settings').hidden) syncSettingsUI();
+    if (isOpen('#settings')) syncSettingsUI();
     await openDir('');
   } catch (e) {
     setSaveState('err', '设置失败：' + e.message);
-    toast('设置失败：' + e.message);
+    toast('目录设置失败：' + e.message);
   }
 }
 
-// ------------------------------------------------------------ 拖入文件夹
-function readEntries(reader) {
-  return new Promise((res) => {
-    const acc = [];
-    const step = () => reader.readEntries((ents) => {
-      if (!ents.length) { res(acc); return; }
-      acc.push.apply(acc, ents);
-      step();
-    }, () => res(acc));
-    step();
-  });
+// ------------------------------------------------------------ 手机扫码直连弹窗 (QR Modal)
+async function openQrModal() {
+  setOpen('#qrModal', true);
+  try {
+    const info = await api('/api/info');
+    S.lan = info.lan || [];
+    const sel = $('#qrIfaceSel');
+    sel.innerHTML = '';
+
+    if (!S.lan.length) {
+      sel.appendChild(el('option', null, 'http://localhost:' + (info.port || 8710)));
+    } else {
+      for (const iface of S.lan) {
+        const opt = el('option', null, `${iface.ip} (${iface.iface})`);
+        opt.value = `http://${iface.ip}:${info.port || 8710}/`;
+        sel.appendChild(opt);
+      }
+    }
+
+    const updateQr = () => {
+      const url = sel.value || location.href;
+      $('#qrUrlInput').value = url;
+      const svg = QRCodeGenerator.generateSVG(url, 180);
+      $('#qrContainer').innerHTML = svg;
+    };
+
+    sel.onchange = updateQr;
+    updateQr();
+  } catch (e) {
+    toast('获取局域网地址失败');
+  }
 }
 
-async function collectFromEntry(entry, folder, out) {
-  if (!entry) return;
-  if (entry.isFile) {
-    const file = await new Promise((res) => entry.file(res, () => res(null))).catch(() => null);
-    if (file && IMG_RE.test(file.name)) out.push({ file: file, folder: folder });
+function closeQrModal() {
+  setOpen('#qrModal', false);
+}
+
+// ------------------------------------------------------------ 快捷键帮助弹窗
+function openHelpModal() {
+  setOpen('#helpModal', true);
+}
+function closeHelpModal() {
+  setOpen('#helpModal', false);
+}
+
+// ------------------------------------------------------------ 长按弹出调节面板 (Speed Pop)
+function syncSpeedPop() {
+  $('#popSpeed').value = S.ui.autoSpeed;
+  $('#popSpeedV').textContent = S.ui.autoSpeed + ' px/s';
+  $('#popStep').value = S.ui.autoStep;
+  $('#popStepV').textContent = S.ui.autoStep + ' 秒';
+  $('#popSlide').value = S.ui.slideSec;
+  $('#popSlideV').textContent = S.ui.slideSec + ' 秒';
+
+  const stepMode = S.ui.autoMode === 'step';
+  $('#popSpeed').style.opacity = stepMode ? '0.35' : '1';
+  $('#popStep').style.opacity = stepMode ? '1' : '0.35';
+
+  const tc = S.ui.twoCols || 2;
+  $$('#popColsSeg .pseg').forEach((b) => b.classList.toggle('on', Number(b.dataset.c) === tc));
+  $('#popTwoH').value = S.ui.twoH || 100;
+  $('#popTwoHV').textContent = (S.ui.twoH || 100) + '%';
+
+  const m = $('#popMode');
+  if (m) {
+    m.textContent = stepMode
+      ? `按间隔跳翻屏 · 每 ${S.ui.autoStep} 秒`
+      : `连续匀速滑动 · ${S.ui.autoSpeed} px/s`;
+  }
+}
+
+let popOutside = null;
+let popArmTimer = 0;
+
+function openSpeedPop(anchor) {
+  const pop = $('#speedPop');
+  if (!pop) return;
+
+  // 如果已经打开且再次点击同一个 anchor，则直接关闭
+  if (!pop.hidden && pop.style.display !== 'none' && pop.__anchor === anchor) {
+    closeSpeedPop();
     return;
   }
-  if (entry.isDirectory) {
-    const ents = await readEntries(entry.createReader());
-    const f = folder ? folder + '/' + entry.name : entry.name;
-    for (const e of ents) await collectFromEntry(e, f, out);
+  pop.__anchor = anchor;
+
+  syncSpeedPop();
+
+  const isTwo = anchor && anchor.id === 'btnTwo';
+  const colsRow = $('#popColsRow');
+  const twoRow = $('#popTwoRow');
+  if (colsRow) colsRow.hidden = !isTwo;
+  if (twoRow) twoRow.hidden = !isTwo;
+
+  pop.hidden = false;
+  pop.style.display = 'flex';
+
+  const r = anchor ? anchor.getBoundingClientRect() : { left: window.innerWidth / 2, bottom: 60, width: 0, top: 60 };
+  const pw = pop.offsetWidth || 250;
+  const ph = pop.offsetHeight || 220;
+  let left = r.left + r.width / 2 - pw / 2;
+  left = Math.max(8, Math.min(window.innerWidth - pw - 8, left));
+  let top = r.bottom + 8;
+  if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 8);
+
+  pop.style.left = Math.round(left) + 'px';
+  pop.style.top = Math.round(top) + 'px';
+
+  clearTimeout(popArmTimer);
+  if (popOutside) {
+    document.removeEventListener('pointerdown', popOutside, true);
+    document.removeEventListener('click', popOutside, true);
+    document.removeEventListener('touchstart', popOutside, true);
+  }
+  popOutside = (ev) => {
+    if (!pop.contains(ev.target) && ev.target !== anchor && !anchor.contains(ev.target)) {
+      closeSpeedPop();
+    }
+  };
+  popArmTimer = setTimeout(() => {
+    document.addEventListener('pointerdown', popOutside, true);
+    document.addEventListener('click', popOutside, true);
+    document.addEventListener('touchstart', popOutside, true);
+  }, 100);
+}
+
+function closeSpeedPop() {
+  const pop = $('#speedPop');
+  if (pop) {
+    pop.hidden = true;
+    pop.style.display = 'none';
+    pop.__anchor = null;
+  }
+  clearTimeout(popArmTimer);
+  if (popOutside) {
+    document.removeEventListener('pointerdown', popOutside, true);
+    document.removeEventListener('click', popOutside, true);
+    document.removeEventListener('touchstart', popOutside, true);
+    popOutside = null;
   }
 }
 
-function dimsOf(url) {
-  return new Promise((res) => {
-    const im = new Image();
-    im.onload = () => res({ w: im.naturalWidth, h: im.naturalHeight });
-    im.onerror = () => res({ w: 0, h: 0 });
-    im.src = url;
+// ------------------------------------------------------------ 长按绑定辅助 (带微抖动容差与桌面右键支持)
+function longPress(el, onLong, onClick) {
+  let timer = 0;
+  let fired = false;
+  let startX = 0, startY = 0;
+
+  const clear = () => { clearTimeout(timer); timer = 0; };
+  const fire = () => {
+    if (fired) return;
+    fired = true;
+    clear();
+    try { if (navigator.vibrate) navigator.vibrate(15); } catch (e) { }
+    try { onLong(); } catch (e) { }
+  };
+
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    fired = false;
+    clear();
+    startX = e.clientX;
+    startY = e.clientY;
+    timer = setTimeout(fire, 320);
   });
+
+  el.addEventListener('pointermove', (e) => {
+    if (!timer) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    if (Math.hypot(dx, dy) > 10) clear();
+  });
+
+  el.addEventListener('pointerup', () => {
+    const wasLong = fired;
+    clear();
+    if (!wasLong && onClick) onClick();
+  });
+
+  el.addEventListener('pointercancel', clear);
 }
 
+// ------------------------------------------------------------ 灯箱移动触控与手势系统
+function bindLightboxGestures() {
+  const stage = $('#lbStage');
+  if (!stage) return;
+
+  let startX = 0, startY = 0;
+  let currentX = 0, currentY = 0;
+  let isDragging = false;
+  let touchStartTime = 0;
+  let lastTapTime = 0;
+  let singleTapTimer = 0;
+  let initialPinchDist = 0;
+  let initialZoom = 1;
+
+  stage.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 1) {
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      currentX = startX;
+      currentY = startY;
+      isDragging = true;
+      touchStartTime = Date.now();
+    } else if (e.touches.length === 2) {
+      isDragging = false;
+      clearTimeout(singleTapTimer);
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      initialPinchDist = Math.hypot(dx, dy);
+      initialZoom = S.zoom;
+    }
+  }, { passive: false });
+
+  stage.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 1 && isDragging) {
+      currentX = e.touches[0].clientX;
+      currentY = e.touches[0].clientY;
+      const dx = currentX - startX;
+      const dy = currentY - startY;
+
+      // 若处于放大状态，平移画面
+      if (S.zoom > 1.05) {
+        e.preventDefault();
+        S.panX += dx * 0.8;
+        S.panY += dy * 0.8;
+        startX = currentX;
+        startY = currentY;
+        applyLBTransform();
+      }
+    } else if (e.touches.length === 2) {
+      e.preventDefault();
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      if (initialPinchDist > 0) {
+        const factor = dist / initialPinchDist;
+        S.zoom = Math.max(0.6, Math.min(4, initialZoom * factor));
+        applyLBTransform();
+      }
+    }
+  }, { passive: false });
+
+  stage.addEventListener('touchend', (e) => {
+    if (isDragging && S.zoom <= 1.05) {
+      const dx = currentX - startX;
+      const dy = currentY - startY;
+      const touchDuration = Date.now() - touchStartTime;
+
+      // 1. 横向滑动翻页
+      if (Math.abs(dx) > 45 && Math.abs(dy) < 60) {
+        clearTimeout(singleTapTimer);
+        if (dx < 0) lbStep(1);   // 左滑 -> 下一张
+        else lbStep(-1);         // 右滑 -> 上一张
+      }
+      // 2. 下滑关闭灯箱
+      else if (dy > 65 && Math.abs(dx) < 60) {
+        clearTimeout(singleTapTimer);
+        closeLB();
+      }
+      // 3. 点击事件检测 (位移小且耗时短)
+      else if (Math.hypot(dx, dy) < 15 && touchDuration < 350) {
+        const now = Date.now();
+        if (now - lastTapTime < 280) {
+          // 双击放大/还原
+          clearTimeout(singleTapTimer);
+          lastTapTime = 0;
+          toggleZoomDoubleTap();
+        } else {
+          // 单击：立刻显示信息栏（不再等 280ms，也不再切换隐藏，
+          // 否则连点两下会先等一拍再闪一下，像"点不动"）
+          lastTapTime = now;
+          clearTimeout(singleTapTimer);
+          lbClickBlank();
+        }
+      }
+    }
+    isDragging = false;
+    initialPinchDist = 0;
+  });
+
+  // PC 端鼠标拖拽平移、滚轮缩放与单击/双击支持
+  let mouseDragging = false;
+  let mouseStartX = 0, mouseStartY = 0;
+  let mouseMoved = false;
+
+  stage.addEventListener('mousedown', (e) => {
+    if (e.button === 0) {
+      mouseStartX = e.clientX;
+      mouseStartY = e.clientY;
+      mouseMoved = false;
+      if (S.zoom > 1.05) {
+        mouseDragging = true;
+        stage.style.cursor = 'grabbing';
+      }
+    }
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (Math.hypot(e.clientX - mouseStartX, e.clientY - mouseStartY) > 5) {
+      mouseMoved = true;
+    }
+    if (mouseDragging) {
+      const dx = e.clientX - mouseStartX;
+      const dy = e.clientY - mouseStartY;
+      S.panX += dx;
+      S.panY += dy;
+      mouseStartX = e.clientX;
+      mouseStartY = e.clientY;
+      applyLBTransform();
+    }
+  });
+
+  window.addEventListener('mouseup', () => {
+    mouseDragging = false;
+    stage.style.cursor = '';
+  });
+
+  // PC 单击 = 显示顶/底信息栏（不再切换隐藏；隐藏交给 4 秒自动收起或 Esc）
+  stage.addEventListener('click', (e) => {
+    if (e.target.closest('button') || e.target.closest('.lb-nav') || e.target.closest('#lbInfoPanel') || e.target.closest('video')) return;
+    if (mouseMoved) return;
+    if (S.zoom > 1.05) return;
+    lbClickBlank();
+  });
+
+  stage.addEventListener('dblclick', (e) => {
+    if (e.target.closest('button') || e.target.closest('.lb-nav') || e.target.closest('#lbInfoPanel') || e.target.closest('video')) return;
+    toggleZoomDoubleTap();
+  });
+
+  stage.addEventListener('wheel', (e) => {
+    if (!inLB()) return;
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.15 : 0.85;
+    S.zoom = Math.max(0.5, Math.min(5, S.zoom * factor));
+    if (S.zoom <= 1) { S.panX = 0; S.panY = 0; }
+    applyLBTransform();
+  }, { passive: false });
+}
+
+function toggleZoomDoubleTap() {
+  if (S.zoom > 1.1) {
+    S.zoom = 1;
+    S.panX = 0;
+    S.panY = 0;
+  } else {
+    S.zoom = 2.2;
+  }
+  applyLBTransform();
+}
+
+// ------------------------------------------------------------ 拖拽导入文件夹
 async function handleDrop(dt) {
-  const entries = [];
+  toast('正在扫描拖入的图片...');
+  const files = [];
   if (dt.items && dt.items.length) {
     for (const item of dt.items) {
       const e = item.webkitGetAsEntry && item.webkitGetAsEntry();
-      if (e) entries.push(e);
+      if (e) await walkEntry(e, '', files);
+    }
+  } else if (dt.files) {
+    for (const f of dt.files) {
+      if (MEDIA_RE.test(f.name)) files.push({ file: f, folder: '' });
     }
   }
-  const out = [];
-  if (entries.length) {
-    for (const e of entries) await collectFromEntry(e, '', out);
-  } else if (dt.files) {
-    for (const f of dt.files) if (IMG_RE.test(f.name)) out.push({ file: f, folder: '' });
-  }
-  if (!out.length) { toast('没发现图片文件'); return; }
 
-  out.sort((a, b) => (a.folder + '/' + a.file.name).localeCompare(b.folder + '/' + b.file.name, 'zh-CN', { numeric: true }));
-  const items = out.map((o) => ({
-    n: o.file.name, f: o.folder, s: o.file.size, w: 0, h: 0,
+  if (!files.length) {
+    toast('拖入的是非图片/视频文件；传文件请用右上角 🚀 互传抽屉');
+    return;
+  }
+
+  files.sort((a, b) => (a.folder + '/' + a.file.name).localeCompare(b.folder + '/' + b.file.name, 'zh-CN', { numeric: true }));
+  const items = files.map((o) => ({
+    n: o.file.name,
+    f: o.folder,
+    s: o.file.size,
+    w: 0,
+    h: 0,
+    v: VID_RE.test(o.file.name) ? 1 : 0,
     url: URL.createObjectURL(o.file),
   }));
 
-  // 换一批图之前先关掉灯箱，否则正在看的那张 blob URL 会被 revoke 掉变成白屏
   if (inLB()) closeLB();
-  for (const old of S.items) {
-    if (old.url && old.url.indexOf('blob:') === 0) { try { URL.revokeObjectURL(old.url); } catch (e) { } }
-  }
+  if (typeof revokeLocalUrls === 'function') revokeLocalUrls();
   S.local = true;
   S.items = items;
   S.path = '';
   S.q = '';
   $('#q').value = '';
   render();
-  toast('已载入 ' + items.length + ' 张（本地模式，仅本机可见）');
-  (async () => {
-    for (const it of items) {
-      const d = await dimsOf(it.url);
-      it.w = d.w; it.h = d.h;
-    }
-    applyBoxes();
-  })();
+  toast('已载入 ' + items.length + ' 个文件（本地拖入模式）');
 }
 
-/** 长按 480ms 触发 onLong，短按触发 onClick；长按之后吞掉随之而来的 click */
-/**
- * 长按 360ms 触发 onLong；短按触发 onClick。
- * 移动端浏览器会在长按时抛 pointercancel / pointerleave，这里不把它们当取消，
- * 只要按下超过 260ms 就认作长按，避免「按了没反应」。
- */
-function longPress(el, onLong, onClick) {
-  let timer = 0;
-  let fired = false;
-  let downAt = 0;
-  let sx = 0;
-  let sy = 0;
-
-  const clear = () => { clearTimeout(timer); timer = 0; };
-
-  const fire = () => {
-    if (fired) return;
-    fired = true;
-    clear();
-    try { el.classList.add('pressing'); } catch (e) { }
-    try { if (navigator.vibrate) navigator.vibrate(14); } catch (e) { }
-    try { onLong(); } catch (e) { toast('调节面板打不开：' + e.message); }
-    setTimeout(() => { try { el.classList.remove('pressing'); } catch (e) { } }, 180);
-  };
-
-  el.addEventListener('pointerdown', (e) => {
-    if (e.button !== undefined && e.button !== 0) return;
-    fired = false;
-    downAt = performance.now();
-    sx = e.clientX;
-    sy = e.clientY;
-    clear();
-    timer = setTimeout(fire, 360);
-  });
-
-  el.addEventListener('pointermove', (e) => {
-    if (fired || !timer) return;
-    // 手指轻微抖动不算取消，超过 26px 才认为是在滑页面
-    if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 26) clear();
-  });
-
-  // 浏览器抢走手势时不直接放弃：按够时间就地触发
-  const rescue = () => {
-    if (!fired && downAt && performance.now() - downAt > 260) fire();
-    else clear();
-  };
-  el.addEventListener('pointercancel', rescue);
-  el.addEventListener('pointerleave', rescue);
-
-  el.addEventListener('pointerup', () => {
-    if (!fired && downAt && performance.now() - downAt > 360) { fire(); return; }
-    clear();
-    if (!fired) onClick();
-  });
-
-  el.addEventListener('contextmenu', (e) => e.preventDefault());
-
-  // 长按之后浏览器还会补一个 click，吞掉它
-  el.addEventListener('click', (e) => {
-    if (fired) {
-      e.preventDefault();
-      e.stopPropagation();
-      fired = false;
+async function walkEntry(entry, folder, out) {
+  if (entry.isFile) {
+    const file = await new Promise((res) => entry.file(res, () => res(null))).catch(() => null);
+    if (file && MEDIA_RE.test(file.name)) out.push({ file, folder });
+  } else if (entry.isDirectory) {
+    const reader = entry.createReader();
+    const ents = [];
+    for (;;) {
+      const batch = await new Promise((res) => reader.readEntries(res, () => res([])));
+      if (!batch || !batch.length) break;
+      ents.push(...batch);
     }
+    const subFolder = folder ? folder + '/' + entry.name : entry.name;
+    for (const sub of ents) await walkEntry(sub, subFolder, out);
+  }
+}
+
+// 互传用：不挑类型，文件夹结构原样保留
+async function walkEntryAll(entry, folder, out) {
+  if (!entry) return;
+  if (entry.isFile) {
+    const file = await new Promise((res) => entry.file(res, () => res(null))).catch(() => null);
+    if (file) out.push({ file, folder });
+  } else if (entry.isDirectory) {
+    const reader = entry.createReader();
+    const ents = [];
+    for (;;) {
+      const batch = await new Promise((res) => reader.readEntries(res, () => res([])));
+      if (!batch || !batch.length) break;
+      ents.push(...batch);
+    }
+    const subFolder = folder ? folder + '/' + entry.name : entry.name;
+    for (const sub of ents) await walkEntryAll(sub, subFolder, out);
+  }
+}
+
+// ------------------------------------------------------------ 事件绑定
+// ------------------------------------------------------------ 侧边面板按需加载
+const PANEL_SCRIPTS = { transfer: '/js/transfer.js', dsh: '/js/dsh.js' };
+const panelLoading = {};
+
+function loadPanelScript(name) {
+  if (panelLoading[name]) return panelLoading[name];
+  panelLoading[name] = new Promise((resolve, reject) => {
+    const el = document.createElement('script');
+    el.src = PANEL_SCRIPTS[name];
+    el.async = true;
+    el.onload = () => resolve();
+    el.onerror = () => { panelLoading[name] = null; reject(new Error('面板脚本加载失败：' + name)); };
+    document.head.appendChild(el);
+  });
+  return panelLoading[name];
+}
+
+/** 第一次点击时才加载脚本；脚本里的绑定函数会自己接管后续点击 */
+/**
+ * 设置面板里的入口：面板脚本可能已经加载过，每次点都要把面板打开。
+ * （lazyPanel 那个是给顶栏按钮用的——首次点击后由面板自己的监听接管开/关）
+ */
+function bindPanelEntry(btnSel, name, openFn) {
+  const btn = $(btnSel);
+  if (!btn) return;
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    loadPanelScript(name)
+      .then(() => {
+        const fn = window[openFn];
+        if (typeof fn === 'function') fn();
+      })
+      .catch(() => {});
+  });
+}
+
+function lazyPanel(btnSel, name, openFn) {
+  const btn = $(btnSel);
+  if (!btn) return;
+  btn.addEventListener('click', (e) => {
+    if (btn.__panelReady) return;          // 已初始化，交给面板自己的监听器
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    btn.__panelReady = true;
+    loadPanelScript(name)
+      .then(() => {
+        const fn = window[openFn];
+        if (typeof fn === 'function') fn();
+      })
+      .catch(() => { btn.__panelReady = false; });
   }, true);
 }
 
-// ------------------------------------------------------------ 事件
-function bind() {
-  // 侧栏：桌面是「收起留白」，窄屏是「抽屉覆盖」，都用同一个 hide 类
+function bindEvents() {
+  // 顶栏菜单展开/折叠
   $('#btnMenu').addEventListener('click', () => {
-    const sb = $('#sidebar');
-    const hidden = sb.classList.toggle('hide');
-    if (window.innerWidth > 900) {
-      document.body.classList.toggle('side-hide', hidden);
+    if (window.innerWidth <= 900) {
+      const open = $('#sidebar').classList.toggle('open');
+      $('#scrim').classList.toggle('on', open);
     } else {
-      $('#scrim').classList.toggle('on', !hidden);
+      const hiding = document.body.classList.toggle('side-hide');
+      scheduleReflow();
     }
   });
+
   $('#scrim').addEventListener('click', () => {
-    $('#sidebar').classList.add('hide');
+    $('#sidebar').classList.remove('open');
     $('#scrim').classList.remove('on');
   });
+
+  // 搜索相关：输入防抖 120ms，避免每个字符都全量重建 DOM
+  let searchTimer = 0;
+  const onSearch = (val, immediate) => {
+    S.q = val;
+    const qc = $('#qClear');
+    if (qc) qc.hidden = !val;
+    if (searchTimer) { clearTimeout(searchTimer); searchTimer = 0; }
+    if (immediate) { render(); return; }
+    searchTimer = setTimeout(() => { searchTimer = 0; render(); }, 120);
+  };
+
+  const qi = $('#q');
+  if (qi) {
+    qi.addEventListener('input', (e) => onSearch(e.target.value));
+  }
+  const qc = $('#qClear');
+  if (qc) {
+    qc.addEventListener('click', () => {
+      qi.value = '';
+      onSearch('', true);
+      qi.focus();
+    });
+  }
+
+  // 移动端搜索弹出
+  const btnSearchM = $('#btnSearchM');
+  const mSearchWrap = $('#mSearchWrap');
+  const qMobile = $('#qMobile');
+  if (btnSearchM && mSearchWrap) {
+    btnSearchM.addEventListener('click', () => {
+      mSearchWrap.hidden = false;
+      qMobile.focus();
+    });
+    $('#btnMSearchClose').addEventListener('click', () => {
+      mSearchWrap.hidden = true;
+      qMobile.value = '';
+      onSearch('', true);
+    });
+    qMobile.addEventListener('input', (e) => onSearch(e.target.value));
+  }
+
+  // 侧边栏搜索筛选
+  const sf = $('#sideFilterInput');
+  if (sf) {
+    let treeTimer = 0;
+    sf.addEventListener('input', (e) => {
+      S.folderFilter = e.target.value.trim();
+      if (treeTimer) clearTimeout(treeTimer);
+      treeTimer = setTimeout(() => { treeTimer = 0; renderTree(true); }, 120);
+    });
+  }
+
+  // 侧边栏选项卡切换
+  $$('.side-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      $$('.side-tab').forEach((t) => t.classList.remove('on'));
+      tab.classList.add('on');
+      const target = tab.dataset.tab;
+      S.activeTab = target;
+      $$('.side-panel').forEach((p) => p.classList.remove('on'));
+      if (target === 'tree') { $('#tree').classList.add('on'); renderTree(); }
+      if (target === 'fav') { $('#favList').classList.add('on'); renderFavList(); }
+      if (target === 'hist') { $('#histList').classList.add('on'); renderHistList(); }
+    });
+  });
+
+  // 根目录快捷按钮
   $('#btnRoot').addEventListener('click', () => openDir(''));
 
-  $('#btnGrid').addEventListener('click', () => setView('grid'));
-  longPress($('#btnTwo'),
-    () => {
-      if (S.ui.view !== 'two') setView('two');
-      openSpeedPop($('#btnTwo'));
-    },
-    () => setView('two'));
-  $('#btnSingle').addEventListener('click', () => setView('single'));
+  // 排序下拉菜单
+  const btnSort = $('#btnSort');
+  const sortMenu = $('#sortMenu');
+  if (btnSort && sortMenu) {
+    btnSort.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      sortMenu.hidden = !sortMenu.hidden;
+    });
+    document.addEventListener('click', () => { sortMenu.hidden = true; });
+    $$('#sortMenu .dd-item').forEach((item) => {
+      item.addEventListener('click', () => {
+        S.ui.sort = item.dataset.sort;
+        sortMenu.hidden = true;
+        syncSettingsUI();
+        render();
+        autoSave();
+      });
+    });
+  }
 
+  // 视图切换
+  $('#btnGrid').addEventListener('click', () => setView('grid'));
+  $('#btnSingle').addEventListener('click', () => setView('single'));
+  longPress(
+    $('#btnTwo'),
+    () => openSpeedPop($('#btnTwo')),
+    () => setView('two')
+  );
+  // PC 鼠标右键直接触发调节面板
+  $('#btnTwo').addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    openSpeedPop($('#btnTwo'));
+  });
+  const bd = $('#btnDual');
+  if (bd) bd.addEventListener('click', () => setView('dual'));
+
+  // 移动端视图切换按钮
+  const mv = $('#mViewToggle');
+  if (mv) {
+    mv.addEventListener('click', () => {
+      const views = ['grid', 'two', 'single', 'dual'];
+      const curIdx = views.indexOf(view());
+      const nextView = views[(curIdx + 1) % views.length];
+      setView(nextView);
+      toast('已切换为: ' + (nextView === 'grid' ? '网格' : nextView === 'two' ? '瀑布流' : nextView === 'single' ? '条漫' : '双页'));
+    });
+  }
+
+  // 移动端底栏翻屏
+  $('#mPrev').addEventListener('click', () => pageScroll(-1));
+  $('#mNext').addEventListener('click', () => pageScroll(1));
+
+  // 旋转
   $('#btnRot').addEventListener('click', () => rotateBy(90));
   $('#mRot').addEventListener('click', () => rotateBy(90));
 
-  longPress($('#btnAuto'), () => openSpeedPop($('#btnAuto')), () => setAuto(!S.autoOn));
-  longPress($('#mAuto'), () => openSpeedPop($('#mAuto')), () => setAuto(!S.autoOn));
-  $('#btnAutoInDrawer').addEventListener('click', () => setAuto(!S.autoOn));
-
-  $('#popSpeed').addEventListener('input', (e) => {
-    S.ui.autoSpeed = Number(e.target.value);
-    // 拖速度就说明想用连续滚动，顺手切过去，免得改了没反应
-    if (S.ui.autoMode !== 'scroll') S.ui.autoMode = 'scroll';
-    syncSpeedPop();
-    $('#setSpeed').value = S.ui.autoSpeed;
-    $('#vSpeed').textContent = S.ui.autoSpeed + ' px/s';
-    autoSave();
+  // 自动滚动
+  longPress(
+    $('#btnAuto'),
+    () => openSpeedPop($('#btnAuto')),
+    () => setAuto(!S.autoOn)
+  );
+  $('#btnAuto').addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    openSpeedPop($('#btnAuto'));
   });
-  $$('#popColsSeg .pseg').forEach((b) => b.addEventListener('click', () => {
-    S.ui.twoCols = Number(b.dataset.c);
-    if (S.ui.view !== 'two') S.ui.view = 'two';
-    applyLayoutVars();
-    scheduleReflow();
-    syncSettingsUI();
-    syncSpeedPop();
-    autoSave();
-  }));
+  longPress(
+    $('#mAuto'),
+    () => openSpeedPop($('#mAuto')),
+    () => setAuto(!S.autoOn)
+  );
 
-  $('#popTwoH').addEventListener('input', (e) => {
-    S.ui.twoH = Number(e.target.value);
-    $('#popTwoHV').textContent = S.ui.twoH + '%';
-    $('#setTwoH').value = S.ui.twoH;
-    $('#vTwoH').textContent = S.ui.twoH + '%';
-    applyBoxes();
-    autoSave();
+  // 幻灯片
+  $('#btnSlideshow').addEventListener('click', toggleSlideshow);
+
+  // 收藏当前相册
+  $('#btnFavCurrent').addEventListener('click', () => toggleFolderFav(S.path));
+
+  // 删除当前相册（本地删除）
+  const btnDeleteAlbum = $('#btnDeleteAlbum');
+  if (btnDeleteAlbum) {
+    btnDeleteAlbum.addEventListener('click', () => {
+      if (S.path && !S.local) confirmAndDeleteAlbum(S.path);
+    });
+  }
+
+  // 通用确认弹窗事件
+  const confirmModal = $('#confirmModal');
+  if (confirmModal) {
+    confirmModal.addEventListener('click', (e) => {
+      if (e.target === confirmModal) resolveConfirmModal(false);
+    });
+  }
+  const btnCloseConfirm = $('#btnCloseConfirm');
+  if (btnCloseConfirm) btnCloseConfirm.addEventListener('click', () => resolveConfirmModal(false));
+  const btnConfirmCancel = $('#btnConfirmCancel');
+  if (btnConfirmCancel) btnConfirmCancel.addEventListener('click', () => resolveConfirmModal(false));
+  const btnConfirmOk = $('#btnConfirmOk');
+  if (btnConfirmOk) {
+    btnConfirmOk.addEventListener('click', () => {
+      btnConfirmOk.disabled = true;
+      resolveConfirmModal(true);
+    });
+  }
+
+  // 局域网 QR 码
+  $('#btnQrCode').addEventListener('click', openQrModal);
+  $('#btnDrawerQr').addEventListener('click', openQrModal);
+  $('#btnCloseQr').addEventListener('click', closeQrModal);
+  $('#btnCopyQrUrl').addEventListener('click', () => {
+    const inp = $('#qrUrlInput');
+    inp.select();
+    navigator.clipboard.writeText(inp.value).then(() => toast('已复制局域网链接'));
   });
 
-  $('#setTwoH').addEventListener('input', (e) => {
-    S.ui.twoH = Number(e.target.value);
-    $('#vTwoH').textContent = S.ui.twoH + '%';
-    $('#popTwoH').value = S.ui.twoH;
-    $('#popTwoHV').textContent = S.ui.twoH + '%';
-    applyBoxes();
-    autoSave();
-  });
-
-  $('#popSlide').addEventListener('input', (e) => {
-    S.ui.slideSec = Number(e.target.value);
-    $('#popSlideV').textContent = S.ui.slideSec + ' s';
-    $('#setSlide').value = S.ui.slideSec;
-    $('#vSlide').textContent = S.ui.slideSec + ' s';
-    if (slideTimer) { stopSlideshow(); toggleSlideshow(); }
-    autoSave();
-  });
-
-  $('#popStep').addEventListener('input', (e) => {
-    S.ui.autoStep = Number(e.target.value);
-    if (S.ui.autoMode !== 'step') S.ui.autoMode = 'step';
-    syncSpeedPop();
-    $('#setStep').value = S.ui.autoStep;
-    $('#vStep').textContent = S.ui.autoStep + ' s';
-    autoSave();
-  });
-
-  longPress($('#btnSlideshow'),
-    () => openSpeedPop($('#btnSlideshow')),
-    () => { if (!inLB()) openLB(0); toggleSlideshow(); });
-
+  // 全屏
   $('#btnFullscreen').addEventListener('click', toggleFullscreen);
-  $('#lbFull').addEventListener('click', toggleFullscreen);
+  $('#fsExit').addEventListener('click', toggleFullscreen);
 
+  // 快捷键帮助
+  $('#btnHelp').addEventListener('click', openHelpModal);
+  $('#btnCloseHelp').addEventListener('click', closeHelpModal);
+
+  // 设置面板
   $('#btnSettings').addEventListener('click', openSettings);
   $('#btnCloseSettings').addEventListener('click', closeSettings);
   $('#drawerScrim').addEventListener('click', closeSettings);
+  $('#btnSaveSettings').addEventListener('click', () => {
+    doSave().then(() => toast('设置已成功写入 config.json')).catch(() => {});
+  });
 
+  // 主题切换
   $('#btnTheme').addEventListener('click', () => {
     S.ui.theme = S.ui.theme === 'dark' ? 'light' : 'dark';
     applyTheme();
@@ -385,526 +1040,397 @@ function bind() {
     autoSave();
   });
 
-  const sb = $('#searchBox');
-  const qi = $('#q');
-  $('#btnSearch').addEventListener('click', () => {
-    sb.classList.toggle('open');
-    if (sb.classList.contains('open')) setTimeout(() => qi.focus(), 30);
-  });
-  let qTimer = 0;
-  qi.addEventListener('input', () => {
-    clearTimeout(qTimer);
-    const v = qi.value;
-    qTimer = setTimeout(() => {
-      S.q = v;
-      render();
-      window.scrollTo({ top: 0 });
-    }, 150);
-  });
-  qi.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { sb.classList.remove('open'); qi.blur(); }
-  });
-
-  $('#btnRootPick').addEventListener('click', () => {
-    if (window.innerWidth <= 900) {
-      $('#sidebar').classList.add('hide');
-      $('#scrim').classList.remove('on');
-    }
-    openPicker(S.rootPath);
-  });
-
-  $('#btnRecursive').addEventListener('click', async () => {
+  // 目录更改与子目录读取
+  $('#btnRootPick').addEventListener('click', () => openPicker(''));
+  $('#btnChangeRoot').addEventListener('click', () => openPicker(''));
+  $('#btnRecursive').addEventListener('click', () => {
     S.ui.recursive = !S.ui.recursive;
-    syncSettingsUI();
+    $('#btnRecursive').classList.toggle('on', S.ui.recursive);
     autoSave();
-    if (S.local) render(); else await openDir(S.path);
+    openDir(S.path);
   });
 
-  $$('#fitRow .segb').forEach((b) => b.addEventListener('click', () => {
-    S.ui.fit = b.dataset.fit;
-    syncSettingsUI();
-    autoSave();
-    applyLayoutVars();
-    applyBoxes();
-  }));
-  $$('#viewRow .segb').forEach((b) => b.addEventListener('click', () => {
-    S.ui.view = b.dataset.view;
-    applyLayoutVars();
-    autoSave();
-    syncSettingsUI();
-    scheduleReflow();
-  }));
-  $$('#playModeRow .segb').forEach((b) => b.addEventListener('click', () => {
-    S.ui.playMode = b.dataset.play;
-    syncSettingsUI();
-    autoSave();
-  }));
-
-  $$('#indexRow .segb').forEach((b) => b.addEventListener('click', () => {
-    S.ui.showIndex = b.dataset.index === '1';
-    document.body.classList.toggle('show-idx', S.ui.showIndex);
-    syncSettingsUI();
-    autoSave();
-  }));
-  $$('#themeRow .segb').forEach((b) => b.addEventListener('click', () => {
-    S.ui.theme = b.dataset.theme;
-    applyTheme();
-    autoSave();
-    syncSettingsUI();
-  }));
-  $('#setCols').addEventListener('input', (e) => {
-    S.ui.cols = Number(e.target.value);
-    $('#vCols').textContent = S.ui.cols + ' 列';
-    applyLayoutVars();
-    autoSave();
-    scheduleReflow();
-  });
-  $('#setGap').addEventListener('input', (e) => {
-    S.ui.gap = Number(e.target.value);
-    $('#vGap').textContent = S.ui.gap + ' px';
-    applyLayoutVars();
-    autoSave();
-    scheduleReflow();
-  });
-  $$('#autoModeRow .segb').forEach((b) => b.addEventListener('click', () => {
-    S.ui.autoMode = b.dataset.mode;
-    syncSettingsUI();
-    autoSave();
-  }));
-  $('#setSpeed').addEventListener('input', (e) => {
-    S.ui.autoSpeed = Number(e.target.value);
-    $('#vSpeed').textContent = S.ui.autoSpeed + ' px/s';
-    autoSave();
-  });
-  $('#setStep').addEventListener('input', (e) => {
-    S.ui.autoStep = Number(e.target.value);
-    $('#vStep').textContent = S.ui.autoStep + ' s';
-    autoSave();
-  });
-  $('#setSlide').addEventListener('input', (e) => {
-    S.ui.slideSec = Number(e.target.value);
-    $('#vSlide').textContent = S.ui.slideSec + ' s';
-    autoSave();
-    if (slideTimer) { stopSlideshow(); toggleSlideshow(); }
-  });
-
-  $('#btnChangeRoot').addEventListener('click', () => { closeSettings(); openPicker(S.rootPath); });
-
-  $('#btnSaveSettings').addEventListener('click', async () => {
-    try { await doSave(); toast('已保存到 config.json'); } catch (e) { }
-  });
-
-  $('#pickerCancel').addEventListener('click', () => { $('#picker').hidden = true; });
+  // 目录/文件选择器弹窗按钮
+  $('#pickerCancel').addEventListener('click', () => setOpen('#picker', false));
   $('#pickerGo').addEventListener('click', () => browse($('#pickerPath').value.trim()));
   $('#pickerPath').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') browse(e.target.value.trim());
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      browse($('#pickerPath').value.trim());
+    }
   });
-  $('#pickerUp').addEventListener('click', () => {
-    const p = $('#pickerUp').__parent;
-    if (p) browse(p);
+  $('#pickerUp').addEventListener('click', (ev) => {
+    if (ev.currentTarget.__parent) browse(ev.currentTarget.__parent);
   });
   $('#pickerUse').addEventListener('click', usePickedFolder);
+  const btnPickerAddDir = $('#pickerAddDir');
+  if (btnPickerAddDir) {
+    btnPickerAddDir.addEventListener('click', async () => {
+      const dir = S.pickerCur || $('#pickerPath').value.trim();
+      if (!dir) { toast('当前没有有效文件夹'); return; }
+      const res = await addToStaging([dir]);
+      if (res && res.added && res.added.length) setOpen('#picker', false);
+    });
+  }
 
+  // 继续阅读横条
+  const btnResume = $('#btnResume');
+  if (btnResume) {
+    btnResume.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const rBar = $('#resumeBar');
+      if (rBar) {
+        rBar.hidden = true;
+        rBar.style.display = 'none';
+      }
+      const hist = S.history[S.path];
+      if (hist && hist.page > 0) {
+        revealCell(hist.page - 1);
+        openLB(hist.page - 1);
+      }
+    });
+  }
+
+  const btnDismissResume = $('#btnDismissResume');
+  if (btnDismissResume) {
+    btnDismissResume.addEventListener('click', (e) => {
+      e.stopPropagation();
+      dismissedResumePath = S.path;
+      const rBar = $('#resumeBar');
+      if (rBar) {
+        rBar.hidden = true;
+        rBar.style.display = 'none';
+      }
+    });
+  }
+
+  // 关闭 speedPop 按钮
+  const btnClosePop = $('#btnClosePop');
+  if (btnClosePop) {
+    btnClosePop.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeSpeedPop();
+    });
+  }
+
+  // 灯箱内部按钮
   $('#lbClose').addEventListener('click', closeLB);
-  // 电脑端：鼠标在画面上移动就把控件叫回来，避免 Autohide 之后找不到按钮
-  $('#lightbox').addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'mouse') showLBUI(true);
-  });
-  $('#lightbox').addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse') showLBUI(true);
-  });
-  // 触屏：长按图片不要弹「存储图片 / 分享」这种系统菜单
-  if (document.body.classList.contains('touch')) {
-    $('#lightbox').addEventListener('contextmenu', (e) => e.preventDefault());
+  const quickExit = $('#lbQuickExit');
+  if (quickExit) quickExit.addEventListener('click', closeLB);
+
+  // 移动端侧边栏关闭按钮
+  const btnCloseSidebar = $('#btnCloseSidebar');
+  if (btnCloseSidebar) {
+    btnCloseSidebar.addEventListener('click', () => {
+      $('#sidebar').classList.remove('open');
+      $('#scrim').classList.remove('on');
+    });
   }
   $('#lbPrev').addEventListener('click', () => lbStep(-1));
   $('#lbNext').addEventListener('click', () => lbStep(1));
-  // 手机底栏的上一屏 / 下一屏（之前完全没绑事件，是两颗死按钮）
-  $('#mPrev').addEventListener('click', () => pageScroll(-1));
-  $('#mNext').addEventListener('click', () => pageScroll(1));
-  $('#lbRot').addEventListener('click', () => { S.lbRot = (S.lbRot + 90) % 360; fitLB(); applyLBTransform(); });
-  $('#lbZoomIn').addEventListener('click', () => { S.zoom = Math.min(8, S.zoom * 1.25); applyLBTransform(); });
-  $('#lbZoomOut').addEventListener('click', () => { S.zoom = Math.max(0.2, S.zoom / 1.25); applyLBTransform(); });
-  longPress($('#lbPlay'),
-    () => openSpeedPop($('#lbPlay')),
-    () => toggleSlideshow());
-  $('#lbStage').addEventListener('wheel', (e) => {
-    e.preventDefault();
-    S.zoom = Math.max(0.2, Math.min(8, S.zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
+  $('#lbRot').addEventListener('click', () => {
+    S.lbRot = (S.lbRot + 90) % 360;
+    fitLB();
     applyLBTransform();
-    showLBUI(true);
-  }, { passive: false });
+  });
+  $('#lbZoomIn').addEventListener('click', () => {
+    S.zoom = Math.min(4, S.zoom * 1.25);
+    applyLBTransform();
+  });
+  $('#lbZoomOut').addEventListener('click', () => {
+    S.zoom = Math.max(0.5, S.zoom / 1.25);
+    if (S.zoom <= 1) { S.panX = 0; S.panY = 0; }
+    applyLBTransform();
+  });
+  $('#lbZoomReset').addEventListener('click', () => {
+    if (S.zoom === 1) S.zoom = 2; else { S.zoom = 1; S.panX = 0; S.panY = 0; }
+    applyLBTransform();
+  });
+  $('#lbPlay').addEventListener('click', toggleSlideshow);
+  $('#lbFull').addEventListener('click', toggleFullscreen);
+  $('#lbInfo').addEventListener('click', toggleLBInfo);
+  $('#btnCloseInfo').addEventListener('click', () => { toggleLBInfo(); });
+  $('#lbSave').addEventListener('click', () => {
+    const it = S.list[S.lbIndex];
+    if (!it) return;
+    const a = el('a');
+    a.href = srcOf(it);
+    a.download = it.n;
+    a.click();
+  });
+  $('#lbDual').addEventListener('click', () => {
+    const isNowDual = view() !== 'dual';
+    setView(isNowDual ? 'dual' : 'grid');
+    showLB();
+  });
 
-  (function gestures() {
-    const stage = $('#lbStage');
-    const img = $('#lbImg');
-    const pointers = new Map();
+  // 绑定抽屉设置各选项卡
+  bindDrawerSettingsEvents();
 
-    let ghost = null;        // 跟手进来的那一张
-    let ghostDir = 0;        // -1 = 上一张（往右滑），1 = 下一张（往左滑）
-    let ghostIdx = -1;
+  // 两个侧边面板改成「第一次点开才下载并初始化」：
+  // 省掉 71KB 脚本与 60 个监听器，不点开就永远不加载。
+  lazyPanel('#btnTransfer', 'transfer', '__openTransfer');
+  lazyPanel('#btnDshStatus', 'dsh', '__openDsh');
 
-    let dragging = false, moved = false, swiping = false;
-    let startX = 0, startY = 0, baseX = 0, baseY = 0;
-    let downT = 0, lastX = 0, lastT = 0, vx = 0;
-    let pinchStart = 0, pinchZoom = 1;
+  // 移动端顶栏只留最常用的：这两个入口挪到设置里（桌面端这两个按钮是隐藏的）
+  bindPanelEntry('#btnTransferM', 'transfer', '__openTransfer');
+  bindPanelEntry('#btnDshM', 'dsh', '__openDsh');
 
-    const stageW = () => stage.clientWidth || window.innerWidth;
+  // 绑定全局键盘快捷键
+  bindKeyboardShortcuts();
 
-    function resetPan() { S.panX = 0; S.panY = 0; }
+  // 绑定灯箱触控手势
+  bindLightboxGestures();
 
-    function ensureGhost(dir) {
-      if (ghost && ghostDir === dir) return ghost;
+  // 拖入导入
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const t = e.target;
+    // 落在互传/DSH/设置抽屉里的拖放由各自处理，别被图库的「拖入浏览」抢走
+    if (t && t.closest && (t.closest('#transferDrawer') || t.closest('#dshDrawer') || t.closest('#settings'))) return;
+    if (e.dataTransfer) handleDrop(e.dataTransfer);
+  });
+}
 
-      if (!ghost) {
-        ghost = document.createElement('img');
-        ghost.id = 'lbGhost';
-        ghost.alt = '';
-        ghost.draggable = false;
-        stage.appendChild(ghost);
-      }
+function bindDrawerSettingsEvents() {
+  const btnRefreshStats = $('#btnRefreshStats');
+  if (btnRefreshStats) btnRefreshStats.addEventListener('click', () => loadSelfStats());
 
-      let n = S.lbIndex + dir;
-      if (n < 0) n = S.list.length - 1;
-      if (n >= S.list.length) n = 0;
-      ghostIdx = n;
-      ghostDir = dir;
-
-      ghost.src = srcOf(S.list[n]);
-      const cs = getComputedStyle(img);
-      ghost.style.width = cs.width;
-      ghost.style.height = cs.height;
-      ghost.style.objectFit = cs.objectFit;
-      ghost.style.display = 'block';
-      ghost.style.transition = 'none';
-      ghost.style.opacity = '1';
-      ghost.style.transform = 'translate(-50%,-50%) translate(' + (dir * stageW()) + 'px,0) rotate(' + S.lbRot + 'deg)';
-      return ghost;
-    }
-
-    function hideGhost() {
-      if (!ghost) return;
-      ghost.style.display = 'none';
-      ghost.style.transition = 'none';
-      ghostDir = 0;
-      ghostIdx = -1;
-    }
-
-    function prefetchAround() {
-      [S.lbIndex - 1, S.lbIndex + 1].forEach((k) => {
-        const i = k < 0 ? S.list.length - 1 : (k >= S.list.length ? 0 : k);
-        const n = S.list[i];
-        if (n) { const p = new Image(); p.src = srcOf(n); }
-      });
-    }
-
-    function setMeta() {
-      const it = S.list[S.lbIndex];
-      if (!it) return;
-      $('#lbCount').textContent = (S.lbIndex + 1) + ' / ' + S.list.length;
-      $('#lbName').textContent = it.n;
-      $('#lbBar').style.width = ((S.lbIndex + 1) / S.list.length * 100) + '%';
-    }
-
-    // 吸附翻页：当前图滑出、下一张滑入
-    function commitFlip(dir) {
-      const w = stageW();
-      const g = ghost || ensureGhost(dir);
-      const ease = 'transform .26s cubic-bezier(.22,.61,.36,1), opacity .2s linear';
-
-      img.style.transition = ease;
-      img.style.transform = 'translate(-50%,-50%) translate(' + (-dir * w) + 'px,0) rotate(' + S.lbRot + 'deg) scale(1)';
-      img.style.opacity = '0';
-
-      g.style.transition = ease;
-      g.style.transform = 'translate(-50%,-50%) translate(0,0) rotate(' + S.lbRot + 'deg)';
-      g.style.opacity = '1';
-
-      setTimeout(() => {
-        if (ghostIdx >= 0) S.lbIndex = ghostIdx;
-        S.zoom = 1;
-        resetPan();
-
-        const it = S.list[S.lbIndex];
-        img.style.transition = 'none';
-        img.style.opacity = '1';
-        img.__for = it;
-        img.src = srcOf(it);
-        fitLB();
-        applyLBTransform();   // 补回 rotate/scale，否则旋转过的图会被拉伸
-        setMeta();
-
-        hideGhost();
-        requestAnimationFrame(() => {
-          img.style.transition = 'transform .2s var(--ease), opacity .2s linear';
-          setTimeout(() => { img.style.transition = ''; }, 220);
-        });
-
-        prefetchAround();
-        showLBUI(true);
-      }, 265);
-    }
-
-    // 没到翻页阈值：弹回原位
-    function springBack() {
-      const w = stageW();
-      const ease = 'transform .28s cubic-bezier(.22,.61,.36,1)';
-
-      img.style.transition = ease;
-      img.style.transform = 'translate(-50%,-50%) rotate(' + S.lbRot + 'deg) scale(1)';
-
-      if (ghost) {
-        ghost.style.transition = ease;
-        ghost.style.transform = 'translate(-50%,-50%) translate(' + (ghostDir * w) + 'px,0) rotate(' + S.lbRot + 'deg)';
-      }
-
-      setTimeout(() => {
-        img.style.transition = '';
-        hideGhost();
-      }, 300);
-    }
-
-    stage.addEventListener('pointerdown', (e) => {
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pointers.size === 1) {
-        dragging = true;
-        moved = false;
-        swiping = false;
-        startX = e.clientX;
-        startY = e.clientY;
-        baseX = S.panX;
-        baseY = S.panY;
-        downT = performance.now();
-        lastX = e.clientX;
-        lastT = downT;
-        vx = 0;
-        try { stage.setPointerCapture(e.pointerId); } catch (err) { }
-      } else if (pointers.size === 2) {
-        const v = Array.from(pointers.values());
-        pinchStart = Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y);
-        pinchZoom = S.zoom;
-        moved = true;
-        swiping = false;
-        hideGhost();
-      }
+  $$('#fitRow .segb').forEach((b) => {
+    b.addEventListener('click', () => {
+      S.ui.fit = b.dataset.fit;
+      syncSettingsUI();
+      applyBoxes();
+      autoSave();
     });
+  });
 
-    stage.addEventListener('pointermove', (e) => {
-      if (!pointers.has(e.pointerId)) return;
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  $$('#viewRow .segb').forEach((b) => {
+    b.addEventListener('click', () => setView(b.dataset.view));
+  });
 
-      if (pointers.size === 2 && pinchStart > 0) {
-        const v = Array.from(pointers.values());
-        const d = Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y);
-        S.zoom = Math.max(0.2, Math.min(8, pinchZoom * (d / pinchStart)));
-        img.style.transition = 'none';
-        applyLBTransform();
-        return;
-      }
-
-      if (!dragging) return;
-
-      const dx = e.clientX - startX;
-      const dy = e.clientY - startY;
-      if (!moved && Math.abs(dx) + Math.abs(dy) > 5) moved = true;
-      if (!moved) return;
-
-      const now = performance.now();
-      if (now - lastT > 12) {
-        vx = (e.clientX - lastX) / Math.max(1, now - lastT);
-        lastX = e.clientX;
-        lastT = now;
-      }
-
-      img.style.transition = 'none';
-
-      if (S.zoom > 1.02) {
-        S.panX = baseX + dx;
-        S.panY = baseY + dy;
-        applyLBTransform();
-        return;
-      }
-
-      if (!swiping && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.15) swiping = true;
-
-      if (swiping) {
-        const dir = dx < 0 ? 1 : -1;
-        const g = ensureGhost(dir);
-        const w = stageW();
-        img.style.transform = 'translate(-50%,-50%) translate(' + dx.toFixed(1) + 'px,0) rotate(' + S.lbRot + 'deg) scale(1)';
-        g.style.transform = 'translate(-50%,-50%) translate(' + (dir * w + dx).toFixed(1) + 'px,0) rotate(' + S.lbRot + 'deg)';
-      } else {
-        img.style.transform = 'translate(-50%,-50%) translate(' + (dx * 0.35).toFixed(1) + 'px,'
-          + (dy * 0.22).toFixed(1) + 'px) rotate(' + S.lbRot + 'deg) scale(1)';
-      }
+  $$('#themeRow .segb').forEach((b) => {
+    b.addEventListener('click', () => {
+      S.ui.theme = b.dataset.theme;
+      applyTheme();
+      syncSettingsUI();
+      autoSave();
     });
+  });
 
-    function end(e) {
-      const had = pointers.has(e.pointerId);
-      pointers.delete(e.pointerId);
-      if (pointers.size < 2) pinchStart = 0;
-      if (!had || !dragging) { if (!pointers.size) dragging = false; return; }
-
-      const wasSwiping = swiping;
-      dragging = false;
-      swiping = false;
-
-      const dx = e.clientX - startX;
-      const dy = e.clientY - startY;
-      const elapsed = Math.max(1, performance.now() - downT);
-      const velocity = Math.abs(dx) / elapsed;
-
-      if (!moved) {
-        img.style.transition = '';
-        resetPan();
-        applyLBTransform();
-        toggleLBUI();
-        return;
-      }
-
-      if (S.zoom > 1.02) { applyLBTransform(); return; }
-
-      if (wasSwiping && Math.abs(dx) > 30) {
-        const w = stageW();
-        const shouldFlip = Math.abs(dx) > w * 0.16
-          || velocity > 0.45
-          || (Math.abs(dx) > 70 && Math.abs(dy) < 110);
-        if (shouldFlip) { commitFlip(dx < 0 ? 1 : -1); return; }
-        springBack();
-        return;
-      }
-
-      img.style.transition = 'transform .26s cubic-bezier(.22,.61,.36,1)';
-      img.style.transform = 'translate(-50%,-50%) rotate(' + S.lbRot + 'deg) scale(1)';
-      setTimeout(() => { img.style.transition = ''; }, 280);
-    }
-
-    stage.addEventListener('pointerup', end);
-    stage.addEventListener('pointercancel', end);
-
-    stage.addEventListener('dblclick', () => {
-      if (S.zoom > 1.02) { S.zoom = 1; resetPan(); }
-      else S.zoom = 2.4;
-      applyLBTransform();
-      showLBUI(true);
+  $$('#dualRtlRow .segb').forEach((b) => {
+    b.addEventListener('click', () => {
+      S.ui.dualRtl = (b.dataset.rtl === '1');
+      syncSettingsUI();
+      if (view() === 'dual') render();
+      autoSave();
     });
+  });
 
-    $$('#lightbox .ibtn, #lightbox .lb-nav').forEach((b) => {
-      b.addEventListener('pointerdown', () => showLBUI(true), true);
+  $$('#dualCoverRow .segb').forEach((b) => {
+    b.addEventListener('click', () => {
+      S.ui.dualCover = (b.dataset.cover === '1');
+      syncSettingsUI();
+      if (view() === 'dual') render();
+      autoSave();
     });
+  });
 
-    document.addEventListener('lb:reset', () => {
-      img.style.transition = '';
-      img.style.opacity = '';
-      hideGhost();
+  $$('#sortRow .segb').forEach((b) => {
+    b.addEventListener('click', () => {
+      S.ui.sort = b.dataset.sort;
+      syncSettingsUI();
+      render();
+      autoSave();
     });
-  })();
+  });
 
-  document.addEventListener('keydown', (e) => {
-    const tag = (e.target.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'textarea') {
+  $$('#indexRow .segb').forEach((b) => {
+    b.addEventListener('click', () => {
+      S.ui.showIndex = (b.dataset.index === '1');
+      syncSettingsUI();
+      applyLayoutVars();
+      autoSave();
+    });
+  });
+
+  $$('#autoModeRow .segb').forEach((b) => {
+    b.addEventListener('click', () => {
+      S.ui.autoMode = b.dataset.mode;
+      syncSettingsUI();
+      autoSave();
+    });
+  });
+
+  $$('#playModeRow .segb').forEach((b) => {
+    b.addEventListener('click', () => {
+      S.ui.playMode = b.dataset.play;
+      syncSettingsUI();
+      autoSave();
+    });
+  });
+
+  $('#btnAutoInDrawer').addEventListener('click', () => setAuto(!S.autoOn));
+
+  // 滑块事件
+  const bindRng = (id, targetProp, labelId, suffix, updateFn) => {
+    const r = $('#' + id);
+    if (!r) return;
+    r.addEventListener('input', (e) => {
+      const v = Number(e.target.value);
+      S.ui[targetProp] = v;
+      if (labelId) $('#' + labelId).textContent = v + ' ' + (suffix || '');
+      if (updateFn) updateFn();
+      autoSave();
+    });
+  };
+
+  bindRng('setCols', 'cols', 'vCols', '列', applyLayoutVars);
+  bindRng('setGap', 'gap', 'vGap', 'px', applyLayoutVars);
+  bindRng('setTwoCols', 'twoCols', 'vTwoCols', '列', applyLayoutVars);
+  bindRng('setTwoH', 'twoH', 'vTwoH', '%', applyBoxes);
+  bindRng('setSpeed', 'autoSpeed', 'vSpeed', 'px/s');
+  bindRng('setStep', 'autoStep', 'vStep', '秒');
+  bindRng('setSlide', 'slideSec', 'vSlide', '秒');
+
+  // 浮层滑块
+  bindRng('popSpeed', 'autoSpeed', 'popSpeedV', 'px/s');
+  bindRng('popStep', 'autoStep', 'popStepV', 's');
+  bindRng('popSlide', 'slideSec', 'popSlideV', 's');
+  bindRng('popTwoH', 'twoH', 'popTwoHV', '%', applyBoxes);
+
+  $$('#popColsSeg .pseg').forEach((b) => {
+    b.addEventListener('click', () => {
+      S.ui.twoCols = Number(b.dataset.c);
+      syncSpeedPop();
+      applyLayoutVars();
+      autoSave();
+    });
+  });
+}
+
+// ------------------------------------------------------------ 快捷键体系
+function bindKeyboardShortcuts() {
+  window.addEventListener('keydown', (e) => {
+    const tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA') {
       if (e.key === 'Escape') e.target.blur();
       return;
     }
+
     switch (e.key) {
-      case 'Escape':
-        if (inLB()) closeLB();
-        else if (!$('#settings').hidden) closeSettings();
-        else if (!$('#picker').hidden) $('#picker').hidden = true;
-        break;
-      case 'ArrowLeft': if (inLB()) lbStep(-1); break;
-      case 'ArrowRight': if (inLB()) lbStep(1); break;
-      case 'r': case 'R':
-        if (inLB()) { S.lbRot = (S.lbRot + 90) % 360; fitLB(); applyLBTransform(); }
-        else rotateBy(90);
-        break;
-      case 'f': case 'F':
-        toggleFullscreen();
-        break;
-      case ' ':
-        e.preventDefault();
-        // 按钮持焦点时，按钮自己的 click 会在 keyup 再触发一次，净效果等于没按
-        if (e.target && /^(button|a)$/i.test(e.target.tagName || '')) { try { e.target.blur(); } catch (err) { } }
-        if (inLB()) toggleSlideshow(); else setAuto(!S.autoOn);
-        break;
       case '1': setView('grid'); break;
       case '2': setView('single'); break;
       case '3': setView('two'); break;
+      case '4': setView('dual'); break;
       case '-': nudgeCols(-1); break;
       case '=': case '+': nudgeCols(1); break;
-      case 'm': case 'M': $('#btnMenu').click(); break;
+      case 'r': case 'R': rotateBy(90); break;
+      case 'f': case 'F': toggleFullscreen(); break;
+      case ' ':
+        e.preventDefault();
+        if (inLB()) toggleSlideshow(); else setAuto(!S.autoOn);
+        break;
+      case 'ArrowLeft':
+        if (inLB()) lbStep(-1); break;
+      case 'ArrowRight':
+        if (inLB()) lbStep(1); break;
+      case 'i': case 'I':
+        if (inLB()) toggleLBInfo(); break;
+      case '?':
+        openHelpModal(); break;
+      case '/':
+        e.preventDefault();
+        const qi = $('#q');
+        if (qi) { qi.focus(); qi.select(); }
+        break;
+      case 'm': case 'M':
+        $('#btnMenu').click(); break;
+      case 'Escape':
+        hideFolderContextMenu();
+        hideItemContextMenu();
+        if (isOpen('#confirmModal')) resolveConfirmModal(false);
+        else if ($('#speedPop') && !$('#speedPop').hidden && $('#speedPop').style.display !== 'none') closeSpeedPop();
+        else if (isOpen('#dshDrawer')) {
+          if (window.__closeDsh) window.__closeDsh();
+          else {
+            setOpen('#dshDrawer', false);
+            const ds = $('#dshScrim');
+            if (ds) ds.classList.remove('on');
+            const bd = $('#btnDshStatus');
+            if (bd) bd.classList.remove('on');
+            if (window.__closeDshSse) window.__closeDshSse();
+          }
+        }
+        else if ($('#sortMenu') && !$('#sortMenu').hidden) $('#sortMenu').hidden = true;
+        else if (isOpen('#helpModal')) closeHelpModal();
+        else if (isOpen('#qrModal')) closeQrModal();
+        else if (isOpen('#picker')) setOpen('#picker', false);
+        else if (isOpen('#transferDrawer')) {
+          setOpen('#transferDrawer', false);
+          const ts = $('#transferScrim');
+          if (ts) ts.classList.remove('on');
+          const bt = $('#btnTransfer');
+          if (bt) bt.classList.remove('on');
+        }
+        else if (isOpen('#settings')) closeSettings();
+        else if (inLB()) closeLB();
+        else if (S.immersive) toggleFullscreen();
+        break;
       default: break;
     }
   });
 
-  let depth = 0;
-  const hasFiles = (dt) => Array.from((dt && dt.types) || []).indexOf('Files') >= 0;
-  window.addEventListener('dragenter', (e) => {
-    if (!hasFiles(e.dataTransfer)) return;
-    depth++;
-  });
-  window.addEventListener('dragover', (e) => {
-    if (hasFiles(e.dataTransfer)) e.preventDefault();
-  });
-  window.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); });
-  window.addEventListener('drop', async (e) => {
-    if (!hasFiles(e.dataTransfer)) return;
-    e.preventDefault();
-    depth = 0;
-    try { await handleDrop(e.dataTransfer); } catch (err) { toast('拖入失败：' + err.message); }
-  });
+  // 同步原生全屏退出状态 (用户按 Esc 退出原生全屏时触发)
+  const syncFsState = () => {
+    const nativeFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    if (!nativeFs && S.immersive) {
+      document.body.classList.remove('fs-mode');
+      S.immersive = false;
+      const bf = $('#btnFullscreen');
+      if (bf) bf.classList.remove('on');
+      const fe = $('#fsExit');
+      if (fe) fe.setAttribute('aria-hidden', 'true');
+    }
+  };
+  document.addEventListener('fullscreenchange', syncFsState);
+  document.addEventListener('webkitfullscreenchange', syncFsState);
 
-  // 页面隐藏 / 关闭前把没落盘的设置补上
+  // 页面滚动时自动收起调节浮层
+  window.addEventListener('scroll', () => {
+    if ($('#speedPop') && !$('#speedPop').hidden && $('#speedPop').style.display !== 'none') {
+      closeSpeedPop();
+    }
+  }, { passive: true });
+
+  // 页面隐藏/切后台时补发存盘
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flushSave();
     else unlockScroll();
   });
-
-  // 每 1.2 秒兜底一次：灯箱关着却还锁着滚动的情况几乎都出在这里
-  setInterval(unlockScroll, 1200);
   window.addEventListener('pagehide', flushSave);
   window.addEventListener('beforeunload', flushSave);
 
-  // 滑块松手立刻存，不等防抖
-  ['setCols', 'setGap', 'setSpeed', 'setStep', 'setSlide', 'popSpeed', 'popStep', 'popSlide']
-    .forEach((id) => {
-      const el = $('#' + id);
-      if (el) el.addEventListener('change', () => { doSave().catch(() => { }); });
-    });
-
-  window.addEventListener('scroll', scheduleSweep, { passive: true });
   window.addEventListener('popstate', (ev) => {
     const p = (ev.state && ev.state.p) || '';
     if (p !== S.path) openDir(p, { history: false });
   });
+
   let rz = 0;
   window.addEventListener('resize', () => {
     clearTimeout(rz);
     rz = setTimeout(() => {
       applyLayoutVars();
       applyBoxes();
-      scheduleSweep();
       if (inLB()) {
-        const st = $('#lbStage').getBoundingClientRect();
-        const dw = Math.abs(st.width - (fitLB.lastW || 0));
-        const dh = Math.abs(st.height - (fitLB.lastH || 0));
-        // 只有横竖屏切换这种大变化才重算，地址栏伸缩不碰
-        if (dw + dh > 120) { fitLB(); applyLBTransform(); }
+        fitLB();
+        applyLBTransform();
       }
     }, 140);
   });
 }
 
-let reflowTimer = 0;
-function scheduleReflow() {
-  clearTimeout(reflowTimer);
-  reflowTimer = setTimeout(() => {
-    applyBoxes();
-    scheduleSweep();
-  }, 30);
-}
-
-/** 切换视图：按钮和快捷键走同一条路，保证面板状态和落盘一致 */
 function setView(v) {
   S.ui.view = v;
   applyLayoutVars();
@@ -913,9 +1439,12 @@ function setView(v) {
   autoSave();
 }
 
-/** 列数 +/-：顺手把面板文字和配置一起更新 */
 function nudgeCols(d) {
-  S.ui.cols = Math.max(1, Math.min(8, (S._cols || S.ui.cols) + d));
+  if (view() === 'two') {
+    S.ui.twoCols = Math.max(2, Math.min(6, (S.ui.twoCols || 2) + d));
+  } else {
+    S.ui.cols = Math.max(1, Math.min(8, (S._cols || S.ui.cols) + d));
+  }
   applyLayoutVars();
   syncSettingsUI();
   scheduleReflow();
@@ -927,51 +1456,89 @@ function rotateBy(d) {
   $('#btnRot').classList.toggle('on', S.ui.rot !== 0);
   applyBoxes();
   autoSave();
-  if (inLB()) { S.lbRot = S.ui.rot; fitLB(); applyLBTransform(); }
+  if (inLB()) {
+    S.lbRot = S.ui.rot;
+    fitLB();
+    applyLBTransform();
+  }
+}
+
+function pageScroll(dir) {
+  const step = Math.round(window.innerHeight * 0.88);
+  window.scrollBy({ top: dir * step, behavior: 'smooth' });
+}
+
+let reflowTimer = 0;
+function scheduleReflow() {
+  clearTimeout(reflowTimer);
+  reflowTimer = setTimeout(() => {
+    applyBoxes();
+  }, 40);
 }
 
 // ------------------------------------------------------------ 启动
 async function loadConfig() {
   try {
     const c = await api('/api/config');
-    if (!c || typeof c !== 'object') throw new Error('返回内容异常');
+    if (!c || typeof c !== 'object') throw new Error('服务端返回配置异常');
     S.rootPath = c.root || '';
     S.configuredRoot = c.configuredRoot || '';
     S.rootMissing = !!c.rootMissing;
     S.ui = Object.assign({}, DEFAULT_UI, c.ui || {});
+    if (S.ui.sort === 'name') S.ui.sort = 'name_asc';
+    S.favorites = c.favorites || { folders: [], items: [] };
+    S.history = c.history || {};
     S.cfgPath = c.configPath || '';
     S.cfgLoaded = true;
     S.cfgError = c.configError || '';
   } catch (e) {
-    // 读不到配置时不要静默当成「未设置」，否则看起来就像根目录丢了
     S.cfgLoaded = false;
     S.cfgError = e.message || String(e);
   }
 }
 
 async function boot() {
-  try {
-    if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
-      document.body.classList.add('touch');
-    }
-  } catch (e) { }
-  bind();
+  bindEvents();
   await loadConfig();
   applyAll();
-  $('#btnRot').classList.toggle('on', S.ui.rot !== 0);
 
   if (window.innerWidth <= 900) {
-    document.body.classList.add('side-hide');
-    $('#sidebar').classList.add('hide');
+    document.body.classList.remove('side-hide');
+    $('#sidebar').classList.remove('open');
+    const scrim = $('#scrim');
+    if (scrim) scrim.classList.remove('on');
   }
 
   if (!S.cfgLoaded) { renderEmpty('cfg-error', S.cfgError); return; }
   if (S.cfgError) { renderEmpty('cfg-error', S.cfgError); return; }
-  if (!S.rootPath) { renderEmpty(S.rootMissing ? 'root-missing' : 'no-root'); return; }
 
-  let start = '';
-  try { start = new URLSearchParams(location.search).get('p') || ''; } catch (e) { }
-  await openDir(start, { replace: true });
+  // 优先加载图库内容，绝不被状态/网络探测阻塞首屏
+  if (!S.rootPath) {
+    renderEmpty(S.rootMissing ? 'root-missing' : 'no-root');
+  } else {
+    let start = '';
+    try { start = new URLSearchParams(location.search).get('p') || ''; } catch (e) { }
+    await openDir(start, { replace: true });
+  }
+
+  // 中转区角标要显示数量、DSH 按钮上的小圆点要显示状态：
+  // 这里只各拉一次很轻的接口；SSE 长连接与轮询等面板真正打开再建立
+  loadStaging();
+  setTimeout(() => {
+    if (!document.hidden) loadDshStatus();
+    // 深链：?dsh=1 直接打开 DSH 监控抽屉（按需加载脚本后再开）
+    try {
+      if (/[?&]dsh=1\b/.test(location.search)) {
+        loadPanelScript('dsh').then(() => { if (window.__openDsh) window.__openDsh(); }).catch(() => {});
+      }
+    } catch (e) {}
+  }, 500);
+
+  setInterval(() => {
+    if (document.hidden) return;
+    if (isOpen('#transferDrawer')) loadStaging();
+    if (isOpen('#dshDrawer')) loadDshStatus();
+  }, 15000);
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

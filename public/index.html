@@ -5,78 +5,184 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5">
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>图库</title>
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>本地图库 · Local Gallery</title>
 <link rel="stylesheet" href="/style.css">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111' stroke-width='1.8'><rect x='3' y='3' width='18' height='18' rx='2'/><circle cx='9' cy='9' r='1.6'/><path d='M21 15l-5-5L5 21'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233b82f6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='3' width='18' height='18' rx='3'/><circle cx='8.5' cy='8.5' r='1.5'/><polyline points='21 15 16 10 5 21'/></svg>">
 </head>
 <body>
 
+<!-- 顶栏 -->
 <header id="topbar">
-  <button id="btnMenu" class="ibtn" title="目录 (M)" aria-label="目录">
-    <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-  </button>
+  <div class="tb-left">
+    <button id="btnMenu" class="ibtn" title="目录列表 (M)" aria-label="目录">
+      <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
 
-  <div id="titleWrap">
-    <span id="docTitle">图库</span>
-    <span id="docMeta"></span>
+    <!-- 面包屑路径导航 -->
+    <nav id="breadcrumbs" class="breadcrumbs" aria-label="路径导航">
+      <div id="bcScroll" class="bc-scroll"></div>
+    </nav>
   </div>
 
-  <div class="tb-spacer"></div>
-
-  <div id="searchBox" class="searchbox">
-    <svg viewBox="0 0 24 24" class="sch-ico"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-    <input id="q" type="search" placeholder="搜索文件名" autocomplete="off" spellcheck="false">
+  <div class="tb-center">
+    <!-- 实时搜索框 -->
+    <div id="searchBox" class="searchbox">
+      <svg viewBox="0 0 24 24" class="sch-ico"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder="搜索当前内容 (按 / 聚焦)" autocomplete="off" spellcheck="false">
+      <button id="qClear" class="sch-clear" title="清空搜索" hidden>&times;</button>
+      <span class="sch-kbd">/</span>
+    </div>
   </div>
 
-  <div class="tb-tools">
-    <button id="btnSearch" class="ibtn m-only" title="搜索">
+  <div class="tb-right">
+    <button id="btnSearchM" class="ibtn m-only" title="搜索">
       <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
     </button>
 
-    <div class="seg">
-      <button id="btnGrid" class="ibtn on" title="网格 (1)">
-        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+    <!-- 视图切换器 -->
+    <div class="seg view-seg" role="radiogroup" aria-label="浏览视图">
+      <button id="btnGrid" class="ibtn on" title="网格视图 (1)" data-view="grid">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
       </button>
-      <button id="btnTwo" class="ibtn" title="多列 (3)｜长按调列数与图片大小">
-        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="18" rx="1"/><rect x="13" y="3" width="8" height="18" rx="1"/></svg>
+      <button id="btnTwo" class="ibtn" title="多列瀑布流 (3)｜长按调列数与尺寸" data-view="two">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="18" rx="1.5"/><rect x="13" y="3" width="8" height="18" rx="1.5"/></svg>
       </button>
-      <button id="btnSingle" class="ibtn" title="单列 (2)">
-        <svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="7" rx="1"/><rect x="4" y="14" width="16" height="7" rx="1"/></svg>
+      <button id="btnSingle" class="ibtn" title="单列条漫阅读 (2)" data-view="single">
+        <svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="7" rx="1.5"/><rect x="4" y="14" width="16" height="7" rx="1.5"/></svg>
+      </button>
+      <button id="btnDual" class="ibtn m-hide" title="双页漫画翻页 (4)" data-view="dual">
+        <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="12" y1="2" x2="12" y2="17"/></svg>
       </button>
     </div>
 
+    <!-- 排序下拉 -->
+    <div class="dropdown-wrap m-hide">
+      <button id="btnSort" class="ibtn" title="排序方式">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18M6 12h12M10 18h4"/></svg>
+      </button>
+      <div id="sortMenu" class="dropdown-menu" hidden>
+        <div class="dd-item" data-sort="name_asc"><span>名称 A &rarr; Z</span><i class="dd-check">&check;</i></div>
+        <div class="dd-item" data-sort="name_desc"><span>名称 Z &rarr; A</span><i class="dd-check">&check;</i></div>
+        <div class="dd-divider"></div>
+        <div class="dd-item" data-sort="time_desc"><span>最新修改优先</span><i class="dd-check">&check;</i></div>
+        <div class="dd-item" data-sort="time_asc"><span>最早修改优先</span><i class="dd-check">&check;</i></div>
+        <div class="dd-divider"></div>
+        <div class="dd-item" data-sort="size_desc"><span>文件从大到小</span><i class="dd-check">&check;</i></div>
+        <div class="dd-item" data-sort="size_asc"><span>文件从小到大</span><i class="dd-check">&check;</i></div>
+        <div class="dd-divider"></div>
+        <div class="dd-item" data-sort="random"><span>随机打乱</span><i class="dd-check">&check;</i></div>
+      </div>
+    </div>
+
+    <!-- 旋转 -->
     <button id="btnRot" class="ibtn m-hide" title="旋转 90° (R)">
       <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3.2-6.9"/><path d="M21 3v6h-6"/></svg>
     </button>
 
-    <button id="btnAuto" class="ibtn m-hide" title="自动滚动 (空格)">
+    <!-- 自动滚动 -->
+    <button id="btnAuto" class="ibtn m-hide" title="自动滚动 (空格)｜长按调速">
       <svg viewBox="0 0 24 24"><path d="M12 4v12"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>
     </button>
 
-    <button id="btnSlideshow" class="ibtn m-hide" title="幻灯片">
+    <!-- 幻灯片 -->
+    <button id="btnSlideshow" class="ibtn m-hide" title="幻灯片播放">
       <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>
     </button>
 
-    <button id="btnFullscreen" class="ibtn m-only" title="全屏">
+    <!-- 手机扫码直连 -->
+    <button id="btnQrCode" class="ibtn m-hide" title="手机扫码在手机上看">
+      <svg viewBox="0 0 24 24">
+        <rect x="3" y="3" width="7" height="7" rx="1.6"/>
+        <rect x="14" y="3" width="7" height="7" rx="1.6"/>
+        <rect x="3" y="14" width="7" height="7" rx="1.6"/>
+        <g fill="currentColor" stroke="none">
+          <rect x="14.2" y="14.2" width="2.4" height="2.4" rx="0.6"/>
+          <rect x="18.6" y="14.2" width="2.4" height="2.4" rx="0.6"/>
+          <rect x="14.2" y="18.6" width="2.4" height="2.4" rx="0.6"/>
+          <rect x="18.6" y="18.6" width="2.4" height="2.4" rx="0.6"/>
+        </g>
+      </svg>
+    </button>
+
+    <!-- 局域网极速互传与中转区 -->
+    <button id="btnTransfer" class="ibtn pill-btn" title="局域网极速互传与文件中转区">
+      <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+      <span class="pill-label m-hide">互传中转</span>
+      <span id="stagingBadge" class="badge" hidden>0</span>
+    </button>
+
+    <!-- DeepSeek Harness 状态监控 -->
+    <button id="btnDshStatus" class="ibtn pill-btn dsh-pill" title="DeepSeek Harness 运行状态">
+      <span id="dshDot" class="dsh-dot"></span>
+      <span class="pill-label">DSH</span>
+    </button>
+
+    <!-- 收藏当前相册 -->
+    <button id="btnFavCurrent" class="ibtn" title="收藏此相册">
+      <svg viewBox="0 0 24 24" class="fav-icon"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+    </button>
+
+    <!-- 删除当前相册 (本地删除) -->
+    <button id="btnDeleteAlbum" class="ibtn danger-icon" title="删除当前相册（本地删除）" hidden>
+      <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+    </button>
+
+    <!-- 全屏 -->
+    <button id="btnFullscreen" class="ibtn" title="全屏看图 (F)">
       <svg viewBox="0 0 24 24"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg>
     </button>
 
-    <button id="btnSettings" class="ibtn" title="设置">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    <!-- 快捷键指南 -->
+    <button id="btnHelp" class="ibtn m-hide" title="快捷键速查 (?)">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
     </button>
 
-    <button id="btnTheme" class="ibtn" title="深色 / 浅色">
+    <!-- 深色/浅色 -->
+    <button id="btnTheme" class="ibtn" title="深色 / 浅色模式">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor" stroke="none"/></svg>
+    </button>
+
+    <!-- 设置 -->
+    <button id="btnSettings" class="ibtn" title="设置">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
     </button>
   </div>
 </header>
 
+<!-- 移动端搜索弹出框 -->
+<div id="mSearchWrap" class="m-search-wrap" hidden>
+  <div class="m-search-bar">
+    <svg viewBox="0 0 24 24" class="sch-ico"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input id="qMobile" type="search" placeholder="搜索文件名..." autocomplete="off">
+    <button id="btnMSearchClose" class="txtbtn">取消</button>
+  </div>
+</div>
+
+<!-- 侧边栏 -->
 <aside id="sidebar">
   <div class="side-head">
-    <span class="side-title">目录</span>
-    <button id="btnRoot" class="txtbtn">根目录</button>
+    <div class="side-tabs">
+      <button class="side-tab on" data-tab="tree">全部相册</button>
+      <button class="side-tab" data-tab="fav">⭐️ 收藏</button>
+      <button class="side-tab" data-tab="hist">🕒 历史</button>
+    </div>
+    <div class="side-head-actions">
+      <button id="btnRoot" class="ibtn small" title="返回相册首页" aria-label="返回相册首页">
+        <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>
+      </button>
+      <button id="btnCloseSidebar" class="ibtn small m-only" title="收起目录" aria-label="收起">&times;</button>
+    </div>
   </div>
-  <div id="tree" class="tree"></div>
+
+  <div class="side-filter">
+    <input id="sideFilterInput" type="text" placeholder="筛选目录名称..." autocomplete="off">
+  </div>
+
+  <div id="tree" class="tree side-panel on"></div>
+  <div id="favList" class="fav-panel side-panel"></div>
+  <div id="histList" class="hist-panel side-panel"></div>
+
   <div class="side-foot">
     <button id="btnRootPick" class="txtbtn wide">
       <svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/><path d="M15 12v5M12.5 14.5h5"/></svg>
@@ -90,173 +196,312 @@
 </aside>
 <div id="scrim" class="scrim"></div>
 
+<!-- 主内容区域 -->
 <main id="main">
+  <!-- 继续阅读提示浮条 -->
+  <div id="resumeBar" class="resume-bar" hidden style="display: none;">
+    <div class="rb-info">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      <span>上次阅读到第 <b id="rbPage">0</b> 张</span>
+    </div>
+    <button id="btnResume" class="btn primary small">继续阅读</button>
+    <button id="btnDismissResume" class="ibtn small" title="关闭">&times;</button>
+  </div>
+
+  <!-- 媒体画廊 -->
   <div id="gallery" class="gallery"></div>
   <div id="empty" class="empty" hidden></div>
 </main>
 
+<!-- 移动端底栏 (仅在小屏手机出现) -->
 <nav id="mobileBar">
   <button id="mPrev" class="mb" title="上一屏">
     <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
   </button>
-  <button id="mRot" class="mb">
-    <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3.2-6.9"/><path d="M21 3v6h-6"/></svg>
-    <span>旋转</span>
+  <button id="mViewToggle" class="mb" title="切换视图">
+    <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+    <span>视图</span>
   </button>
-  <button id="mAuto" class="mb">
+  <button id="mAuto" class="mb" title="滚动">
     <svg viewBox="0 0 24 24"><path d="M12 4v12"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>
     <span>滚动</span>
+  </button>
+  <button id="mRot" class="mb" title="旋转">
+    <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3.2-6.9"/><path d="M21 3v6h-6"/></svg>
+    <span>旋转</span>
   </button>
   <button id="mNext" class="mb" title="下一屏">
     <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
   </button>
 </nav>
 
-<div id="lightbox" class="lightbox" hidden>
+<!-- 全屏大图看图灯箱 -->
+<div id="lightbox" class="lightbox" aria-hidden="true">
+  <!-- 始终可触达的退出全屏悬浮按钮（即使顶栏隐藏也保持可点） -->
+  <button id="lbQuickExit" class="lb-quick-exit" title="退出全屏 (Esc)" aria-label="退出全屏">
+    <svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+  </button>
   <div class="lb-top">
-    <span id="lbCount" class="mono"></span>
-    <span id="lbName" class="lb-name"></span>
+    <div class="lb-meta-left">
+      <span id="lbCount" class="mono lb-pill"></span>
+      <span id="lbName" class="lb-name"></span>
+    </div>
     <div class="tb-spacer"></div>
-    <button id="lbRot" class="ibtn" title="旋转 (R)"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3.2-6.9"/><path d="M21 3v6h-6"/></svg></button>
-    <button id="lbZoomOut" class="ibtn" title="缩小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
-    <button id="lbZoomIn" class="ibtn" title="放大"><svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button>
-    <button id="lbPlay" class="ibtn" title="幻灯片 (空格)"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg></button>
-    <button id="lbFull" class="ibtn" title="全屏 (F)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg></button>
-    <button id="lbClose" class="ibtn" title="关闭 (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div class="lb-tools">
+      <button id="lbDual" class="ibtn m-hide" title="双页/单页切换 (4)"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="12" y1="2" x2="12" y2="17"/></svg></button>
+      <button id="lbRot" class="ibtn" title="旋转 (R)"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3.2-6.9"/><path d="M21 3v6h-6"/></svg></button>
+      <button id="lbZoomOut" class="ibtn m-hide" title="缩小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <button id="lbZoomReset" class="ibtn m-hide mono" title="1:1 原图大小">1:1</button>
+      <button id="lbZoomIn" class="ibtn m-hide" title="放大"><svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button>
+      <button id="lbInfo" class="ibtn" title="信息 (I)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12.01" y2="8"/><polyline points="11 12 12 12 12 16 13 16"/></svg></button>
+      <button id="lbPlay" class="ibtn" title="幻灯片 (空格)"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg></button>
+      <button id="lbSave" class="ibtn m-hide" title="下载原图"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></button>
+      <button id="lbFull" class="ibtn" title="全屏 (F)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg></button>
+      <button id="lbClose" class="ibtn" title="关闭 (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
   </div>
+
   <div class="lb-stage" id="lbStage">
-    <img id="lbImg" alt="" draggable="false">
+    <!-- 动态展示图片/双页/视频 -->
+    <div id="lbMediaContainer" class="lb-media-container">
+      <img id="lbImg" alt="" draggable="false">
+      <img id="lbImg2" alt="" draggable="false" hidden>
+      <video id="lbVideo" controls playsinline loop hidden></video>
+    </div>
   </div>
-  <button id="lbPrev" class="lb-nav prev"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-  <button id="lbNext" class="lb-nav next"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
-  <div class="lb-progress"><i id="lbBar"></i></div>
+
+  <button id="lbPrev" class="lb-nav prev" title="上一张 (&larr;)"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <button id="lbNext" class="lb-nav next" title="下一张 (&rarr;)"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+
+  <!-- 底部进度条与缩略图抽屉 -->
+  <div class="lb-bottom">
+    <div class="lb-progress"><i id="lbBar"></i></div>
+  </div>
+
+  <!-- 图片信息浮窗 -->
+  <div id="lbInfoPanel" class="lb-info-panel" hidden>
+    <div class="info-head">
+      <span>图片信息</span>
+      <button id="btnCloseInfo" class="ibtn small">&times;</button>
+    </div>
+    <div class="info-rows" id="lbInfoRows"></div>
+  </div>
 </div>
 
-<aside id="settings" class="drawer" hidden>
+<!-- 设置抽屉 -->
+<aside id="settings" class="drawer" aria-hidden="true">
   <div class="drawer-head">
-    <span>设置</span>
+    <span class="drawer-title">设置</span>
     <button id="btnCloseSettings" class="ibtn"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
 
   <div class="drawer-body">
-    <div class="grp">
-      <div class="grp-t">图库目录</div>
-      <div id="setRoot" class="path-box">（未设置）</div>
-      <button id="btnChangeRoot" class="btn">更改图库目录</button>
-      <div class="hint">选完立即生效并写入 config.json。手机端也能改电脑上的路径。</div>
-    </div>
+    <!-- 1. 图库与目录 -->
+    <details class="set-sec" open>
+      <summary>图库与目录</summary>
+      <div class="set-sec-body">
+        <div class="grp">
+          <div class="grp-t">图库根目录</div>
+          <div id="setRoot" class="path-box">（未设置）</div>
+          <button id="btnChangeRoot" class="btn primary wide" style="margin-top:8px;">更改图库目录</button>
+          <div class="hint">选完立即生效并自动保存到 config.json。同一局域网的手机也能改。</div>
+        </div>
 
-    <div class="grp">
-      <div class="grp-t">图片填充（网格模式）</div>
-      <div class="seg-row" id="fitRow">
-        <button class="segb" data-fit="auto">原图比例</button>
-        <button class="segb" data-fit="cover">裁剪填满</button>
-        <button class="segb" data-fit="contain">完整显示</button>
-        <button class="segb" data-fit="fill">拉伸铺满</button>
+        <div class="grp">
+          <div class="grp-t">配置文件路径</div>
+          <div id="setCfgPath" class="path-box small"></div>
+        </div>
       </div>
-      <div class="hint">单列模式始终按原图比例，不裁剪、不拉伸。四个选项只影响网格。</div>
-    </div>
+    </details>
 
-    <div class="grp">
-      <div class="grp-t">图片序号</div>
-      <div class="seg-row" id="indexRow">
-        <button class="segb" data-index="0">不显示</button>
-        <button class="segb" data-index="1">显示序号</button>
+    <!-- 2. 浏览与排版 -->
+    <details class="set-sec" open>
+      <summary>浏览与排版</summary>
+      <div class="set-sec-body">
+        <div class="grp">
+          <div class="grp-t">默认视图</div>
+          <div class="seg-row" id="viewRow">
+            <button class="segb" data-view="grid">网格</button>
+            <button class="segb" data-view="two">瀑布流</button>
+            <button class="segb" data-view="single">单列条漫</button>
+            <button class="segb" data-view="dual">双页翻页</button>
+          </div>
+        </div>
+
+        <div class="grp" id="dualSettingsGrp">
+          <div class="grp-t">漫画双页阅读</div>
+          <div class="seg-row" id="dualRtlRow">
+            <button class="segb" data-rtl="0">从左往右 (传统)</button>
+            <button class="segb" data-rtl="1">从右往左 (日漫)</button>
+          </div>
+          <div class="seg-row" id="dualCoverRow" style="margin-top:6px;">
+            <button class="segb" data-cover="1">第一张作为单页封面</button>
+            <button class="segb" data-cover="0">全部按双页排布</button>
+          </div>
+        </div>
+
+        <div class="grp">
+          <div class="grp-t">图片填充（网格模式）</div>
+          <div class="seg-row" id="fitRow">
+            <button class="segb" data-fit="auto">原图比例</button>
+            <button class="segb" data-fit="cover">裁剪填满</button>
+            <button class="segb" data-fit="contain">完整显示</button>
+            <button class="segb" data-fit="fill">拉伸铺满</button>
+          </div>
+          <div class="hint">单列与双页模式始终保持原图完整比例。</div>
+        </div>
+
+        <div class="grp">
+          <div class="grp-t">网格列数 <b id="vCols" class="mono"></b></div>
+          <input id="setCols" class="rng" type="range" min="1" max="8" step="1">
+        </div>
+
+        <div class="grp">
+          <div class="grp-t">图片间距 <b id="vGap" class="mono"></b></div>
+          <input id="setGap" class="rng" type="range" min="0" max="24" step="1">
+        </div>
+
+        <div class="grp">
+          <div class="grp-t">瀑布流列数 <b id="vTwoCols" class="mono"></b></div>
+          <input id="setTwoCols" class="rng" type="range" min="2" max="6" step="1">
+        </div>
+
+        <div class="grp">
+          <div class="grp-t">瀑布流图片缩放 <b id="vTwoH" class="mono"></b></div>
+          <input id="setTwoH" class="rng" type="range" min="60" max="150" step="5">
+        </div>
+
+        <div class="grp">
+          <div class="grp-t">图片序号徽章</div>
+          <div class="seg-row" id="indexRow">
+            <button class="segb" data-index="0">隐藏序号</button>
+            <button class="segb" data-index="1">显示序号</button>
+          </div>
+        </div>
+
+        <div class="grp">
+          <div class="grp-t">默认排序</div>
+          <div class="seg-row" id="sortRow">
+            <button class="segb" data-sort="name_asc">文件名 &uarr;</button>
+            <button class="segb" data-sort="name_desc">文件名 &darr;</button>
+            <button class="segb" data-sort="time_desc">最新修改</button>
+            <button class="segb" data-sort="size_desc">文件体积</button>
+          </div>
+        </div>
       </div>
-      <div class="hint">开启后每张图左上角显示它在当前列表里的位置。</div>
-    </div>
+    </details>
 
-    <div class="grp">
-      <div class="grp-t">默认视图</div>
-      <div class="seg-row" id="viewRow">
-        <button class="segb" data-view="grid">网格</button>
-        <button class="segb" data-view="two">双列</button>
-        <button class="segb" data-view="single">单列</button>
+    <!-- 3. 滚动与播放 -->
+    <details class="set-sec">
+      <summary>滚动与播放</summary>
+      <div class="set-sec-body">
+        <div class="grp">
+          <div class="grp-t">自动滚动方式</div>
+          <div class="seg-row" id="autoModeRow">
+            <button class="segb" data-mode="scroll">连续匀速下滑</button>
+            <button class="segb" data-mode="step">按间隔整屏跳</button>
+          </div>
+          <button id="btnAutoInDrawer" class="btn" style="margin-top:8px;">开始自动滚动</button>
+        </div>
+
+        <div class="grp">
+          <div class="grp-t">连续滚动速度 <b id="vSpeed" class="mono"></b></div>
+          <input id="setSpeed" class="rng" type="range" min="10" max="400" step="5">
+        </div>
+
+        <div class="grp">
+          <div class="grp-t">整屏跳翻时间 <b id="vStep" class="mono"></b></div>
+          <input id="setStep" class="rng" type="range" min="1" max="60" step="1">
+        </div>
+
+        <div class="grp">
+          <div class="grp-t">幻灯片播放间隔 <b id="vSlide" class="mono"></b></div>
+          <input id="setSlide" class="rng" type="range" min="1" max="30" step="1">
+        </div>
+
+        <div class="grp">
+          <div class="grp-t">整册播放完毕后</div>
+          <div class="seg-row" id="playModeRow">
+            <button class="segb" data-play="loop">循环播放本册</button>
+            <button class="segb" data-play="next">自动跳下一册</button>
+          </div>
+        </div>
       </div>
-    </div>
+    </details>
 
-    <div class="grp">
-      <div class="grp-t">列数 <b id="vCols" class="mono"></b></div>
-      <input id="setCols" class="rng" type="range" min="1" max="8" step="1">
-    </div>
-
-    <div class="grp">
-      <div class="grp-t">图片间距 <b id="vGap" class="mono"></b></div>
-      <input id="setGap" class="rng" type="range" min="0" max="24" step="1">
-    </div>
-
-    <div class="grp">
-      <div class="grp-t">双列图片大小 <b id="vTwoH" class="mono"></b></div>
-      <input id="setTwoH" class="rng" type="range" min="60" max="150" step="5">
-      <div class="hint">100% = 正好填满一列；小于 100% 图片变小、四周留白；大于 100% 放大看细节（会裁掉边缘）。也支持长按顶栏 ▥ 直接调。</div>
-    </div>
-
-    <div class="grp">
-      <div class="grp-t">自动滚动方式</div>
-      <div class="seg-row" id="autoModeRow">
-        <button class="segb" data-mode="scroll">连续滚动</button>
-        <button class="segb" data-mode="step">按间隔跳</button>
+    <!-- 4. 外观 -->
+    <details class="set-sec">
+      <summary>外观</summary>
+      <div class="set-sec-body">
+        <div class="grp">
+          <div class="grp-t">主题风格</div>
+          <div class="seg-row" id="themeRow">
+            <button class="segb" data-theme="light">浅色 (Light)</button>
+            <button class="segb" data-theme="dark">深色 (Dark)</button>
+          </div>
+        </div>
       </div>
-      <div class="hint">连续滚动 = 一直匀速下滑；按间隔跳 = 每隔 N 秒往下翻一屏。</div>
-      <button id="btnAutoInDrawer" class="btn" style="margin-top:8px;">开始自动滚动</button>
-    </div>
+    </details>
 
-    <div class="grp">
-      <div class="grp-t">滚动速度 <b id="vSpeed" class="mono"></b></div>
-      <input id="setSpeed" class="rng" type="range" min="10" max="400" step="5">
-      <div class="hint">仅「连续滚动」时生效。</div>
-    </div>
-
-    <div class="grp">
-      <div class="grp-t">滚动间隔 <b id="vStep" class="mono"></b></div>
-      <input id="setStep" class="rng" type="range" min="1" max="60" step="1">
-      <div class="hint">仅「按间隔跳」时生效。</div>
-    </div>
-
-    <div class="grp">
-      <div class="grp-t">幻灯片间隔 <b id="vSlide" class="mono"></b></div>
-      <input id="setSlide" class="rng" type="range" min="1" max="30" step="1">
-    </div>
-
-    <div class="grp">
-      <div class="grp-t">播完一整册后</div>
-      <div class="seg-row" id="playModeRow">
-        <button class="segb" data-play="loop">循环本册</button>
-        <button class="segb" data-play="next">跳下一册</button>
+    <!-- 6. 运行状态（仅电脑端） -->
+    <details class="set-sec pc-only" id="runStatsSec">
+      <summary>运行状态（本机）</summary>
+      <div class="set-sec-body">
+        <div class="grp">
+          <div class="grp-t">进程 PID <b id="rsPid" class="mono">-</b></div>
+          <div class="hint">任务管理器里按这个 PID 就能找到本项目的 Node.js 进程。</div>
+        </div>
+        <div class="grp">
+          <div class="grp-t">内存占用 <b id="rsMem" class="mono">-</b></div>
+          <div class="hint" id="rsMemSub">-</div>
+        </div>
+        <div class="grp">
+          <div class="grp-t">CPU 占用 <b id="rsCpu" class="mono">-</b></div>
+          <div class="hint" id="rsCpuSub">-</div>
+        </div>
+        <div class="grp">
+          <div class="grp-t">运行时长 <b id="rsUp" class="mono">-</b></div>
+          <div class="hint" id="rsNode">-</div>
+        </div>
+        <button id="btnRefreshStats" class="btn wide">刷新</button>
       </div>
-      <div class="hint">只影响幻灯片播放；手动翻页始终在本册内循环。</div>
-    </div>
+    </details>
 
-    <div class="grp">
-      <div class="grp-t">主题</div>
-      <div class="seg-row" id="themeRow">
-        <button class="segb" data-theme="light">浅色</button>
-        <button class="segb" data-theme="dark">深色</button>
+    <!-- 5. 连接与工具 -->
+    <details class="set-sec">
+      <summary>连接与工具</summary>
+      <div class="set-sec-body">
+        <div class="grp">
+          <div class="grp-t">手机 / 平板连接</div>
+          <button id="btnDrawerQr" class="btn wide">打开手机扫码连接</button>
+        </div>
+
+        <div class="grp m-only" id="mobileExtras">
+          <div class="grp-t">互传与监控</div>
+          <button id="btnTransferM" class="btn wide">文件中转（手机 ↔ 电脑）</button>
+          <button id="btnDshM" class="btn wide">DeepSeek Harness 监控</button>
+        </div>
       </div>
-    </div>
-
-    <div class="grp">
-      <div class="grp-t">配置文件</div>
-      <div id="setCfgPath" class="path-box small"></div>
-    </div>
+    </details>
   </div>
 
   <div class="drawer-foot">
     <div id="saveState" class="save-state"></div>
-    <button id="btnSaveSettings" class="btn primary">立即保存</button>
+    <button id="btnSaveSettings" class="btn primary">保存并写盘</button>
   </div>
 </aside>
 <div id="drawerScrim" class="scrim"></div>
 
-<div id="picker" class="modal" hidden>
+<!-- 目录/文件选择器弹窗 -->
+<div id="picker" class="modal" aria-hidden="true">
   <div class="modal-box">
     <div class="modal-head">
-      <span>选择图库目录</span>
-      <button id="pickerCancel" class="ibtn"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <span id="pickerTitle">选择图库目录</span>
+      <button id="pickerCancel" class="ibtn">&times;</button>
     </div>
 
     <div class="picker-path">
-      <input id="pickerPath" type="text" placeholder="可直接粘贴完整路径，例如 D:\图片" spellcheck="false">
+      <input id="pickerPath" type="text" placeholder="可直接粘贴电脑完整路径，如 D:\Photos 或 C:\Users\..." spellcheck="false">
       <button id="pickerGo" class="btn small">前往</button>
     </div>
 
@@ -267,29 +512,109 @@
       <button id="pickerUp" class="btn ghost">上一级</button>
       <span id="pickerSel" class="pick-sel"></span>
       <div class="tb-spacer"></div>
+      <button id="pickerAddDir" class="btn ghost" hidden>登记当前文件夹</button>
       <button id="pickerUse" class="btn primary">使用此文件夹</button>
     </div>
   </div>
 </div>
 
-<div id="speedPop" class="pop" hidden>
+<!-- 手机局域网扫码弹窗 -->
+<div id="qrModal" class="modal" aria-hidden="true">
+  <div class="modal-box modal-sm">
+    <div class="modal-head">
+      <span>手机扫码连接</span>
+      <button id="btnCloseQr" class="ibtn">&times;</button>
+    </div>
+    <div class="qr-body">
+      <div class="qr-card">
+        <div id="qrContainer" class="qr-svg-wrap"></div>
+      </div>
+      <div class="qr-url-row">
+        <input id="qrUrlInput" type="text" readonly>
+        <button id="btnCopyQrUrl" class="btn small primary">复制链接</button>
+      </div>
+      <div class="qr-ifaces-wrap">
+        <label for="qrIfaceSel">切换网卡 / WiFi 地址：</label>
+        <select id="qrIfaceSel" class="sel-input"></select>
+      </div>
+      <div class="hint center">确保手机或平板连在同一个 WiFi 局域网下，微信或手机自带相机扫码即开。</div>
+    </div>
+  </div>
+</div>
+
+<!-- 快捷键速查帮助弹窗 -->
+<div id="helpModal" class="modal" aria-hidden="true">
+  <div class="modal-box modal-md">
+    <div class="modal-head">
+      <span>快捷键指南</span>
+      <button id="btnCloseHelp" class="ibtn">&times;</button>
+    </div>
+    <div class="help-grid">
+      <div class="help-section">
+        <div class="help-sec-title">浏览视图</div>
+        <div class="help-row"><kbd>1</kbd><span>网格视图</span></div>
+        <div class="help-row"><kbd>2</kbd><span>单列条漫模式</span></div>
+        <div class="help-row"><kbd>3</kbd><span>多列瀑布流模式</span></div>
+        <div class="help-row"><kbd>4</kbd><span>双页漫画模式</span></div>
+        <div class="help-row"><kbd>-</kbd> / <kbd>=</kbd><span>减少 / 增加列数</span></div>
+      </div>
+      <div class="help-section">
+        <div class="help-sec-title">翻页与操作</div>
+        <div class="help-row"><kbd>&larr;</kbd> / <kbd>&rarr;</kbd><span>上一张 / 下一张</span></div>
+        <div class="help-row"><kbd>空格</kbd><span>开关自动滚动 / 幻灯片</span></div>
+        <div class="help-row"><kbd>R</kbd><span>画面顺时针旋转 90&deg;</span></div>
+        <div class="help-row"><kbd>F</kbd><span>进入 / 退出全屏沉浸</span></div>
+        <div class="help-row"><kbd>I</kbd><span>查看图片详细信息 (灯箱)</span></div>
+        <div class="help-row"><kbd>/</kbd><span>快速聚焦搜索框</span></div>
+        <div class="help-row"><kbd>M</kbd><span>展开 / 收起左侧目录</span></div>
+        <div class="help-row"><kbd>Esc</kbd><span>退出灯箱 / 全屏 / 弹窗</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 确认操作弹窗 (删除相册等) -->
+<div id="confirmModal" class="modal confirm-modal" aria-hidden="true">
+  <div class="modal-box modal-sm">
+    <div class="modal-head">
+      <span id="confirmTitle">确认操作</span>
+      <button id="btnCloseConfirm" class="ibtn" aria-label="关闭">&times;</button>
+    </div>
+    <div class="confirm-body">
+      <div id="confirmMsg" class="confirm-msg"></div>
+      <div id="confirmDetail" class="confirm-detail" hidden></div>
+      <div id="confirmWarn" class="confirm-warn" hidden></div>
+    </div>
+    <div class="modal-foot confirm-foot">
+      <button id="btnConfirmCancel" class="btn">取消</button>
+      <button id="btnConfirmOk" class="btn danger">确认</button>
+    </div>
+  </div>
+</div>
+
+<!-- 速度长按浮动调节面板 -->
+<div id="speedPop" class="pop" hidden style="display: none;">
+  <div class="pop-header">
+    <span class="pop-title">浏览调节</span>
+    <button id="btnClosePop" class="ibtn small" title="关闭">&times;</button>
+  </div>
   <div class="pop-row">
-    <span class="pop-l">速度</span>
+    <span class="pop-l">连续滚动</span>
     <input id="popSpeed" class="rng" type="range" min="10" max="400" step="5">
     <b id="popSpeedV" class="mono"></b>
   </div>
   <div class="pop-row">
-    <span class="pop-l">间隔</span>
+    <span class="pop-l">间隔翻屏</span>
     <input id="popStep" class="rng" type="range" min="1" max="60" step="1">
     <b id="popStepV" class="mono"></b>
   </div>
   <div class="pop-row">
-    <span class="pop-l">幻灯</span>
+    <span class="pop-l">幻灯片</span>
     <input id="popSlide" class="rng" type="range" min="1" max="30" step="1">
     <b id="popSlideV" class="mono"></b>
   </div>
   <div class="pop-row" id="popColsRow">
-    <span class="pop-l">列数</span>
+    <span class="pop-l">瀑布列数</span>
     <div class="pop-seg" id="popColsSeg">
       <button class="pseg" data-c="2">2</button>
       <button class="pseg" data-c="3">3</button>
@@ -299,18 +624,312 @@
     </div>
   </div>
   <div class="pop-row" id="popTwoRow">
-    <span class="pop-l">双列</span>
+    <span class="pop-l">图片缩放</span>
     <input id="popTwoH" class="rng" type="range" min="60" max="150" step="5">
     <b id="popTwoHV" class="mono"></b>
   </div>
   <div class="pop-mode" id="popMode"></div>
-  <div class="pop-hint">长按滚动键随时调；点别处收起</div>
+  <div class="pop-hint">长按滚动键随时调；点击外部或右上角 ✕ 收起</div>
 </div>
 
+<!-- 局域网高速互传与中转区抽屉 -->
+<aside id="transferDrawer" class="drawer transfer-drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div class="drawer-head-title">
+      <span class="drawer-title-icon">🚀</span>
+      <span>局域网互传</span>
+      <span id="transferLinkSpeedBadge" class="badge-pill">局域网</span>
+    </div>
+    <button id="btnCloseTransfer" class="ibtn" title="关闭">&times;</button>
+  </div>
+
+  <div class="drawer-tabs">
+    <button class="dtab active" data-tab="staging">文件 (<span id="tabStagingCount">0</span>)</button>
+    <button class="dtab" data-tab="speed">测速</button>
+  </div>
+
+  <div class="drawer-scroll">
+    <!-- TAB 1: 文件互传 -->
+    <div id="tabContentStaging" class="tab-pane active">
+      <div id="uploadDropzone" class="upload-dropzone">
+        <div class="drop-icon">⬇</div>
+        <div id="dropzoneMainText" class="drop-text">把文件或文件夹拖到这里</div>
+        <div id="dropzoneSubText" class="drop-hint">任何类型都收（zip / 文档 / 安装包…）</div>
+        <div id="uploadProgress" class="upload-progress" hidden>
+          <div class="upload-bar"><div id="uploadBarFill"></div></div>
+          <span id="uploadStatusText" class="mono small">准备传输...</span>
+        </div>
+      </div>
+
+      <div id="pcStagingTools" class="staging-pc-tools">
+        <div class="staging-path-row">
+          <input id="stagingPathInput" type="text" placeholder="或粘贴本机完整路径（Ctrl+Shift+C 复制），零拷贝登记" spellcheck="false">
+          <button id="btnAddStagingPath" class="btn small">登记</button>
+        </div>
+      </div>
+
+      <div class="staging-bar">
+        <span>已登记 <b id="stagedCountTxt">0</b> 项 <small id="stagingPeerBadge" class="hint"></small></span>
+        <span id="stagedSizeTxt" class="mono">0 MB</span>
+        <span class="spacer"></span>
+        <label id="mobileUploadBox" class="btn small upload-btn" title="选择文件上传">
+          <span>选择文件</span>
+          <input id="inputUploadFile" type="file" multiple hidden>
+        </label>
+        <button id="btnStagingBrowse" class="btn small ghost" title="浏览电脑磁盘，只登记路径不复制">浏览磁盘</button>
+        <button id="btnStagingZip" class="btn small ghost" title="按原始路径流式打包下载">ZIP</button>
+        <button id="btnStagingClear" class="btn small ghost" title="只清空索引，不删硬盘源文件">清空</button>
+      </div>
+
+      <div id="stagingList" class="staging-list"></div>
+    </div>
+
+    <!-- TAB 2: 局域网测速 -->
+    <div id="tabContentSpeed" class="tab-pane">
+      <div class="net-info-card">
+        <div class="net-row">
+          <span class="net-lbl">本机</span>
+          <span class="net-val mono"><span id="netLanIp">-</span> · <span id="netLinkSpeed">-</span></span>
+        </div>
+        <div class="net-row">
+          <span class="net-lbl">网关</span>
+          <span class="net-val mono" id="netGateway">-</span>
+        </div>
+        <div class="net-row">
+          <span class="net-lbl">访问端</span>
+          <span id="netClientRole" class="net-val mono">-</span>
+        </div>
+      </div>
+
+      <div class="lan-devices-box">
+        <div class="lan-dev-head">
+          <span class="grp-t" style="margin:0">在线设备</span>
+          <button id="btnScanLanDevices" class="btn small ghost">扫描</button>
+        </div>
+        <div id="lanDeviceList" class="lan-device-list">
+          <div class="hint">点「扫描」识别手机 / 备用节点…</div>
+        </div>
+      </div>
+
+      <div id="speedtestInviteBanner" class="speed-invite-banner" hidden>
+        <div id="speedInviteText" class="speed-invite-text">收到局域网测速请求</div>
+        <div class="speed-invite-actions">
+          <button id="btnAcceptSpeedInvite" class="btn small primary">接收</button>
+          <button id="btnRejectSpeedInvite" class="btn small ghost">拒绝</button>
+        </div>
+      </div>
+
+      <div class="speedtest-panel">
+        <div class="speed-gauge">
+          <div class="speed-val"><span id="speedMeterVal">0</span><small id="speedMeterUnit">MB/s</small></div>
+          <div id="speedMeterMbps" class="speed-mbps mono">0 Mbps</div>
+        </div>
+
+        <div class="speed-summary-grid">
+          <div class="speed-sum-box">
+            <div class="dsh-stat-lbl">延迟</div>
+            <div id="speedResRtt" class="dsh-stat-val mono">-</div>
+          </div>
+          <div class="speed-sum-box">
+            <div class="dsh-stat-lbl">下行 PC→设备</div>
+            <div id="speedResDown" class="dsh-stat-val mono">-</div>
+          </div>
+          <div class="speed-sum-box">
+            <div class="dsh-stat-lbl">上行 设备→PC</div>
+            <div id="speedResUp" class="dsh-stat-val mono">-</div>
+          </div>
+        </div>
+
+        <div class="speed-config-row">
+          <label class="speed-cfg-item">
+            <span>载荷</span>
+            <select id="speedSizeSelect">
+              <option value="16">16 MB</option>
+              <option value="32" selected>32 MB</option>
+              <option value="64">64 MB</option>
+              <option value="128">128 MB</option>
+            </select>
+          </label>
+          <label class="speed-cfg-item">
+            <span>并发流</span>
+            <select id="speedStreamsSelect">
+              <option value="1">1 流</option>
+              <option value="2">2 流</option>
+              <option value="4" selected>4 流</option>
+              <option value="6">6 流</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="speed-auto-check">
+          <input id="chkAutoAcceptSpeed" type="checkbox">
+          <span>自动接收其他设备的测速请求</span>
+        </label>
+
+        <div class="speedtest-btn-row">
+          <button id="btnStartPeerSpeedtest" class="btn primary">⚡ 开始测速</button>
+        </div>
+        <div id="speedtestStatus" class="speed-status hint center">先在「在线设备」里选一个跨端目标（手机或备用节点）</div>
+      </div>
+    </div>
+  </div>
+</aside>
+<div id="transferScrim" class="scrim"></div>
+
+<!-- DeepSeek Harness 完整对话监控与交互抽屉 -->
+<aside id="dshDrawer" class="drawer dsh-drawer" aria-hidden="true">
+  <div class="drawer-head dsh-drawer-head">
+    <div class="drawer-head-title">
+      <span id="dshHeaderDot" class="dsh-indicator"></span>
+      <span>DeepSeek Harness</span>
+      <span id="dshHeaderBadge" class="badge-pill">检测中</span>
+    </div>
+    <div class="dsh-head-actions">
+      <button id="btnToggleDshHistory" class="btn small ghost" title="查看所有工作区历史会话">📜 历史记录</button>
+      <button id="btnDshNewChat" class="btn small ghost" title="在当前工作区发起新对话">➕ 新对话</button>
+      <button id="btnToggleDshMetrics" class="btn small ghost" title="查看进程与宿主机监控">⚙️</button>
+      <button id="btnDshRefresh" class="ibtn small" title="刷新当前对话">&#x21bb;</button>
+      <button id="btnCloseDshDrawer" class="ibtn" title="关闭">&times;</button>
+    </div>
+  </div>
+
+  <!-- 可折叠的进程与宿主机状态面板 -->
+  <div id="dshMetricsPanel" class="dsh-metrics-panel" hidden>
+    <div class="dsh-stat-grid">
+      <div class="dsh-stat-box">
+        <div class="dsh-stat-lbl">主进程状态</div>
+        <div id="dshStatusTxt" class="dsh-stat-val">检测中</div>
+      </div>
+      <div class="dsh-stat-box">
+        <div class="dsh-stat-lbl">进程总数</div>
+        <div id="dshProcCount" class="dsh-stat-val mono">-</div>
+      </div>
+      <div class="dsh-stat-box">
+        <div class="dsh-stat-lbl">DSH 内存 / CPU</div>
+        <div id="dshRamMb" class="dsh-stat-val mono">-</div>
+      </div>
+      <div class="dsh-stat-box">
+        <div class="dsh-stat-lbl">Wi-Fi 链路</div>
+        <div id="dshLinkSpeed" class="dsh-stat-val mono">-</div>
+      </div>
+    </div>
+    <div class="dsh-sub-title">实时硬件占用</div>
+    <div class="dsh-hw-grid">
+      <div class="dsh-hw-card">
+        <div class="dsh-hw-head"><span>CPU</span><b id="hwCpuVal" class="mono">-</b></div>
+        <div class="dsh-hw-bar"><i id="hwCpuBar"></i></div>
+        <div id="hwCpuSub" class="dsh-hw-sub mono">-</div>
+      </div>
+      <div class="dsh-hw-card">
+        <div class="dsh-hw-head"><span>内存</span><b id="hwMemVal" class="mono">-</b></div>
+        <div class="dsh-hw-bar"><i id="hwMemBar"></i></div>
+        <div id="hwMemSub" class="dsh-hw-sub mono">-</div>
+      </div>
+      <div class="dsh-hw-card">
+        <div class="dsh-hw-head"><span>显卡</span><b id="hwGpuVal" class="mono">-</b></div>
+        <div class="dsh-hw-bar"><i id="hwGpuBar"></i></div>
+        <div id="hwGpuSub" class="dsh-hw-sub mono">-</div>
+      </div>
+    </div>
+
+    <div class="dsh-sub-title">已装载伴侣组件 / 插件</div>
+    <div id="dshPluginsList" class="dsh-plugins-list"></div>
+    <div class="dsh-sub-title">宿主环境资源</div>
+    <div class="dsh-host-metrics">
+      <div class="dsh-metric-row"><span>系统物理内存</span><span id="dshHostMem" class="mono">-</span></div>
+      <div class="dsh-metric-row"><span>CPU 核心数 / 平台</span><span id="dshHostCpu" class="mono">-</span></div>
+      <div class="dsh-metric-row"><span>系统运行时间</span><span id="dshHostUptime" class="mono">-</span></div>
+    </div>
+  </div>
+
+  <!-- 历史会话浏览面板 (可切换显隐) -->
+  <div id="dshHistoryPane" class="dsh-history-pane" hidden>
+    <div class="dsh-history-filters">
+      <select id="dshWorkspaceFilter" title="按工作区筛选"></select>
+      <input id="dshHistorySearch" type="search" placeholder="搜索标题 / 目录 / 预览..." spellcheck="false">
+      <select id="dshArchivedMode" title="归档过滤">
+        <option value="all">全部会话</option>
+        <option value="hide">隐藏归档</option>
+        <option value="only">只看归档</option>
+      </select>
+    </div>
+    <div id="dshHistoryCount" class="dsh-history-count mono"></div>
+    <div id="dshSessionList" class="dsh-session-list">
+      <div class="hint">正在读取本地 DSH 会话历史…</div>
+    </div>
+  </div>
+
+  <!-- 当前会话信息栏 -->
+  <div id="dshSessionMetaBar" class="dsh-session-meta">
+    <div class="dsh-meta-main">
+      <div id="dshCurTitle" class="dsh-cur-title">未加载会话</div>
+      <div id="dshCurSub" class="dsh-cur-sub mono">正在读取当前对话…</div>
+    </div>
+    <span id="dshTurnBadge" class="badge-pill" hidden>运行中</span>
+  </div>
+
+  <!-- 跟随当前对话控制条 -->
+  <div class="dsh-follow-bar">
+    <button id="btnDshFollow" class="btn small ghost on" title="自动显示 DSH 当前窗口正在进行的对话">● 跟随当前对话</button>
+    <select id="dshDisplayMode" title="工作步骤显示方式">
+      <option value="brief">工作步骤：简洁</option>
+      <option value="normal">工作步骤：标准</option>
+    </select>
+    <span id="dshFollowHint" class="dsh-follow-hint mono"></span>
+  </div>
+
+  <!-- 完整对话内容时间线 -->
+  <div id="dshChatScroll" class="dsh-chat-scroll">
+    <div id="dshChatMessages" class="dsh-chat-messages">
+      <div class="dsh-empty-state">
+        打开后会实时同步 DeepSeek Harness 当前窗口的完整对话、思考过程与工具调用。
+      </div>
+    </div>
+  </div>
+
+  <!-- ACP 工具权限确认条 -->
+  <div id="dshPermBar" class="dsh-perm-bar" hidden>
+    <div id="dshPermText" class="dsh-perm-text"></div>
+    <div class="dsh-perm-actions">
+      <button id="btnDshPermAllow" class="btn small primary">允许执行</button>
+      <button id="btnDshPermDeny" class="btn small ghost">拒绝</button>
+    </div>
+  </div>
+
+  <!-- 底部输入与续写控制栏 -->
+  <div id="dshComposer" class="dsh-composer">
+    <div class="dsh-composer-opts">
+      <button id="btnDshModeToggle" class="btn small ghost" title="切换续写当前会话或新建会话">模式: 续写当前</button>
+      <select id="dshNewWorkspace" title="新建对话所在工作区" hidden></select>
+      <select id="dshModelSelect" title="模型选择（跟随 DeepSeek Harness 桌面端）">
+        <option value="">模型：跟随会话</option>
+      </select>
+      <select id="dshReasoningSelect" title="思考强度（跟随 DeepSeek Harness 桌面端）">
+        <option value="">思考：跟随会话</option>
+      </select>
+      <span id="dshComposerHint" class="dsh-composer-hint mono"></span>
+    </div>
+    <div class="dsh-composer-row">
+      <textarea id="dshComposerInput" rows="2" placeholder="输入内容以继续当前对话或发送新指令… (Ctrl+Enter 发送)"></textarea>
+      <div class="dsh-composer-btns">
+        <button id="btnDshSend" class="btn primary">发送</button>
+        <button id="btnDshStop" class="btn danger small" hidden>停止</button>
+      </div>
+    </div>
+  </div>
+</aside>
+<div id="dshScrim" class="scrim"></div>
+
+<!-- 浮动提示 Toast -->
 <div id="toast" class="toast"></div>
 
-<script src="/js/core.js"></script>
-<script src="/js/gallery.js"></script>
-<script src="/js/ui.js"></script>
+<!-- 全屏模式下浮动的退出按钮 -->
+<button id="fsExit" class="fs-exit" title="退出全屏 (Esc)" aria-hidden="true">
+  <svg viewBox="0 0 24 24"><path d="M9 4v5H4"/><path d="M15 4v5h5"/><path d="M9 20v-5H4"/><path d="M15 20v-5h5"/></svg>
+</button>
+
+<script src="/js/core.js" defer></script>
+<script src="/js/gallery.js" defer></script>
+<script src="/js/ui.js" defer></script>
 </body>
 </html>

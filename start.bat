@@ -1,4 +1,8 @@
 @echo off
+rem Self-heal: if this file gets marked "from the Internet" again
+rem (re-downloaded / re-extracted / copied from another machine), drop the
+rem zone tag on first run so the "unknown publisher" prompt never shows up.
+del "%~f0:Zone.Identifier" >nul 2>nul
 chcp 65001 >nul
 setlocal EnableExtensions
 title Local Gallery
@@ -43,10 +47,11 @@ echo   Phone / tablet: open the LAN line printed below  ^(same WiFi^)
 echo   Close this window to stop.  Only need the port back? Run stop.bat
 echo.
 
+rem --watch: server.js and lib modules restart automatically on save
 if "%LIB%"=="" (
-  node server.js --port=%PORT%
+  node --watch server.js --port=%PORT%
 ) else (
-  node server.js --port=%PORT% --root="%LIB%"
+  node --watch server.js --port=%PORT% --root="%LIB%"
 )
 set "RC=%ERRORLEVEL%"
 

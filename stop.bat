@@ -1,4 +1,8 @@
 @echo off
+rem Self-heal: if this file gets marked "from the Internet" again
+rem (re-downloaded / re-extracted / copied from another machine), drop the
+rem zone tag on first run so the "unknown publisher" prompt never shows up.
+del "%~f0:Zone.Identifier" >nul 2>nul
 chcp 65001 >nul
 setlocal EnableExtensions EnableDelayedExpansion
 title Local Gallery - stop

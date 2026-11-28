@@ -6,7 +6,7 @@
 
   // ui = 界面与浏览的默认设置，网页里「保存设置」会写回这里
   "ui": {
-    // 默认视图：grid = 网格 / two = 多列 / single = 单列长条
+    // 默认视图：grid = 网格 / two = 多列瀑布 / single = 单列条漫 / dual = 双页翻页
     "view": "grid",
     // 网格列数：1 - 8
     "cols": 4,
@@ -32,11 +32,18 @@
     "twoH": 100,
     // 多列模式列数：2 - 6
     "twoCols": 2,
+    // 双页模式：从右向左翻页 (日漫习惯)
+    "dualRtl": false,
+    // 双页模式：首页单张封皮
+    "dualCover": true,
     // 是否默认「读取所有子文件夹」
     "recursive": false,
     // 是否在图片上显示序号：true = 显示，false = 不显示
     "showIndex": false,
-    // 排序字段（目前只支持 name）
-    "sort": "name"
+    // 排序方式：name_asc | name_desc | time_desc | time_asc | size_desc | size_asc | random
+    "sort": "name_asc"
   }
+
+  // 收藏 / 阅读进度 / 中转区不在这里，存在同目录的 userdata.json
+  // （翻页时只重写那个小文件，这个文件只在你改设置时才会变）
 }
